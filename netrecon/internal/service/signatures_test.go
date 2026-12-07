@@ -52,6 +52,7 @@ func TestMatchFixtures(t *testing.T) {
 		{"mysql_8.bin", 3306, "mysql", "MySQL", "8.4.3", "high", "8.4.3"},
 		{"mariadb_10.bin", 3306, "mysql", "MariaDB", "10.11.6", "high", "5.5.5-10.11.6-MariaDB-0+deb12u1"},
 		{"mysql_host_blocked.bin", 3306, "mysql", "", "", "medium", "is not allowed to connect"},
+		{"tls_alert.bin", 8080, "tls", "", "", "medium", "TLS alert"},
 		{"unknown_escape.bin", 9999, "unknown", "", "", "low", "[31mhello world"},
 		{"unknown_escape.bin", 6379, "redis", "", "", "low", "[31mhello world"}, // port guess only
 	}

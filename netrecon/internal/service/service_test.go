@@ -206,6 +206,38 @@ func TestIdentifyCancelled(t *testing.T) {
 	}
 }
 
+// TestIdentifyTLS runs identification over an existing connection, as
+// tlsinspect does after a handshake; a net.Pipe stands in for the TLS conn.
+func TestIdentifyTLS(t *testing.T) {
+	client, server := net.Pipe()
+	defer func() { _ = client.Close() }()
+	reply := readFixture(t, "http_nginx.txt")
+	got := make(chan string, 1)
+	go func() {
+		defer func() { _ = server.Close() }()
+		buf := make([]byte, 64)
+		n, _ := server.Read(buf)
+		got <- string(buf[:n])
+		_, _ = server.Write(reply)
+	}()
+
+	svc := Identifier{ReadTimeout: time.Second}.IdentifyTLS(context.Background(), client, 443)
+	if sent := <-got; sent != ProbeHTTP {
+		t.Errorf("sent %q, want %q", sent, ProbeHTTP)
+	}
+	if svc.Name != "http" || svc.Product != "nginx" || svc.Version != "1.27.3" {
+		t.Errorf("IdentifyTLS = %+v, want nginx 1.27.3", *svc)
+	}
+}
+
+func TestDefaultTLSProbe(t *testing.T) {
+	for port, want := range map[int]string{443: ProbeHTTP, 8443: ProbeHTTP, 993: "", 465: "", 40000: ""} {
+		if got := DefaultTLSProbe(port); got != want {
+			t.Errorf("DefaultTLSProbe(%d) = %q, want %q", port, got, want)
+		}
+	}
+}
+
 func TestDefaultProbe(t *testing.T) {
 	tests := []struct {
 		port int

@@ -54,3 +54,4 @@ w("mariadb_10.bin", handshake("5.5.5-10.11.6-MariaDB-0+deb12u1"))
 w("mysql_host_blocked.bin",
   mysql_packet(b"\xff" + struct.pack("<H", 1130) + b"Host '172.28.0.1' is not allowed to connect to this MySQL server"))
 w("unknown_escape.bin", b"\x1b[31mhello\x07 world\x00\xff\r\n")
+w("tls_alert.bin", bytes([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x46]))  # protocol_version alert

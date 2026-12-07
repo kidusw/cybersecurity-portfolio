@@ -44,6 +44,7 @@ type Config struct {
 	All         bool          // report closed and filtered ports too, not just open ones
 	NoService   bool          // skip banner grabbing and service identification
 	NoDNS       bool          // skip DNS record lookups for hostname targets
+	NoTLS       bool          // skip TLS handshakes and certificate checks
 }
 
 // Default returns a Config with the default settings and no targets.

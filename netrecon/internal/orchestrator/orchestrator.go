@@ -7,8 +7,10 @@
 //	                     └─ limiter.Wait(ctx) before every dial
 //
 // When Options.Identifier is set, a worker that finds a port open waits for
-// the limiter once more and then identifies the service on it, so service
-// detection shares the same rate and concurrency limits as the scan.
+// the limiter once more and then identifies the service on it; when
+// Options.TLS is set and the port is a TLS candidate, it waits again and
+// inspects TLS. Service detection and TLS inspection therefore share the
+// scan's rate and concurrency limits.
 //
 // Only the collector touches the result slice and host summaries, so no
 // locks are needed and the race detector stays quiet.
@@ -17,6 +19,7 @@ package orchestrator
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
 	"golang.org/x/time/rate"
@@ -31,6 +34,14 @@ type Identifier interface {
 	Identify(ctx context.Context, t models.Target, port int) *models.Service
 }
 
+// TLSInspector inspects TLS on an open port. tlsinspect.Inspector satisfies
+// it. Inspect returns the TLS details (nil if the port does not speak TLS),
+// the service (possibly refined by looking inside TLS) and any findings.
+type TLSInspector interface {
+	Candidate(port int, svc *models.Service) bool
+	Inspect(ctx context.Context, t models.Target, port int, svc *models.Service) (*models.TLSInfo, *models.Service, []models.Finding)
+}
+
 // Options controls a run.
 type Options struct {
 	// Concurrency is the number of workers, and so the most connections in
@@ -42,6 +53,9 @@ type Options struct {
 	// Identifier, if set, is asked about every open port. Nil skips service
 	// detection.
 	Identifier Identifier
+	// TLS, if set, inspects TLS on open ports it considers candidates. Nil
+	// skips TLS inspection.
+	TLS TLSInspector
 	// Keep decides which results are stored in Result.Ports. Every result is
 	// still counted in Result.Hosts. Nil keeps everything. Use it to keep
 	// memory flat on big scans where most ports are closed.
@@ -63,6 +77,7 @@ type Result struct {
 	Completed   int                  // probes that finished (kept or not)
 	Total       int                  // probes planned
 	Interrupted bool                 // ctx was cancelled before every probe ran
+	Findings    []models.Finding     // sorted by target order, port, then ID
 }
 
 type job struct {
@@ -71,8 +86,9 @@ type job struct {
 }
 
 type outcome struct {
-	target int
-	result models.PortResult
+	target   int
+	result   models.PortResult
+	findings []models.Finding
 }
 
 // Run probes every port on every target. When ctx is cancelled it stops
@@ -122,10 +138,15 @@ func Run(ctx context.Context, p scanner.Prober, targets []models.Target, ports [
 				// The identification dial counts against the rate too. If
 				// the run is cancelled here the port is still reported open,
 				// just without a service.
+				t := targets[j.target]
 				if opts.Identifier != nil && r.State == models.StateOpen && limiter.Wait(ctx) == nil {
-					r.Service = opts.Identifier.Identify(ctx, targets[j.target], j.port)
+					r.Service = opts.Identifier.Identify(ctx, t, j.port)
 				}
-				outcomes <- outcome{target: j.target, result: r}
+				var findings []models.Finding
+				if opts.TLS != nil && r.State == models.StateOpen && opts.TLS.Candidate(j.port, r.Service) && limiter.Wait(ctx) == nil {
+					r.TLS, r.Service, findings = opts.TLS.Inspect(ctx, t, j.port, r.Service)
+				}
+				outcomes <- outcome{target: j.target, result: r, findings: findings}
 			}
 		})
 	}
@@ -136,8 +157,16 @@ func Run(ctx context.Context, p scanner.Prober, targets []models.Target, ports [
 
 	// Collector.
 	var kept []outcome
+	type finding struct {
+		target int
+		models.Finding
+	}
+	var findings []finding
 	open := 0
 	for o := range outcomes {
+		for _, f := range o.findings {
+			findings = append(findings, finding{target: o.target, Finding: f})
+		}
 		h := &res.Hosts[o.target]
 		switch o.result.State {
 		case models.StateOpen:
@@ -168,6 +197,18 @@ func Run(ctx context.Context, p scanner.Prober, targets []models.Target, ports [
 	res.Ports = make([]models.PortResult, len(kept))
 	for i, o := range kept {
 		res.Ports[i] = o.result
+	}
+	slices.SortFunc(findings, func(a, b finding) int {
+		if a.target != b.target {
+			return a.target - b.target
+		}
+		if a.Port != b.Port {
+			return a.Port - b.Port
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	for _, f := range findings {
+		res.Findings = append(res.Findings, f.Finding)
 	}
 	res.Interrupted = res.Completed < res.Total
 	return res

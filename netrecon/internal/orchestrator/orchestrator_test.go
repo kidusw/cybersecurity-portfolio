@@ -5,6 +5,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -302,5 +303,63 @@ func TestRunNoIdentifier(t *testing.T) {
 	res := Run(context.Background(), p, targets("10.0.0.1"), []int{1}, Options{Concurrency: 1, Rate: 1000})
 	if len(res.Ports) != 1 || res.Ports[0].Service != nil {
 		t.Errorf("results = %+v, want port 1 open with no service", res.Ports)
+	}
+}
+
+// fakeTLS treats ports 1 and 3 as TLS, returning two findings per port and
+// a refined service.
+type fakeTLS struct {
+	mu        sync.Mutex
+	inspected []int
+}
+
+func (f *fakeTLS) Candidate(port int, _ *models.Service) bool {
+	return port == 1 || port == 3 || port == 4
+}
+
+func (f *fakeTLS) Inspect(_ context.Context, t models.Target, port int, svc *models.Service) (*models.TLSInfo, *models.Service, []models.Finding) {
+	f.mu.Lock()
+	f.inspected = append(f.inspected, port)
+	f.mu.Unlock()
+	if svc == nil || !strings.HasPrefix(svc.Name, "svc-") {
+		panic("Inspect did not receive the identified service")
+	}
+	return &models.TLSInfo{Version: "TLS 1.3"},
+		&models.Service{Name: "tls-" + svc.Name, Confidence: models.ConfidenceHigh},
+		[]models.Finding{
+			{ID: "B", Target: t.String(), Port: port},
+			{ID: "A", Target: t.String(), Port: port},
+		}
+}
+
+func TestRunInspectsTLS(t *testing.T) {
+	p := &fakeProber{open: map[int]bool{1: true, 2: true, 3: true}, closed: map[int]bool{4: true}}
+	insp := &fakeTLS{}
+	res := Run(context.Background(), p, targets("10.0.0.2", "10.0.0.1"), portRange(1, 4),
+		Options{Concurrency: 4, Rate: 1000, Identifier: &fakeIdentifier{}, TLS: insp})
+
+	slices.Sort(insp.inspected)
+	if !slices.Equal(insp.inspected, []int{1, 1, 3, 3}) {
+		t.Errorf("inspected ports %v, want 1 and 3 on each host (open candidates only)", insp.inspected)
+	}
+	for _, r := range res.Ports {
+		isTLS := r.Port == 1 || r.Port == 3
+		if isTLS != (r.TLS != nil) {
+			t.Errorf("port %d: TLS = %+v", r.Port, r.TLS)
+		}
+		if isTLS && r.Service.Name != "tls-svc-"+strconv.Itoa(r.Port) {
+			t.Errorf("port %d: service = %+v, want the refined one", r.Port, r.Service)
+		}
+	}
+	var got []string
+	for _, f := range res.Findings {
+		got = append(got, f.Target+":"+strconv.Itoa(f.Port)+":"+f.ID)
+	}
+	want := []string{
+		"10.0.0.2:1:A", "10.0.0.2:1:B", "10.0.0.2:3:A", "10.0.0.2:3:B",
+		"10.0.0.1:1:A", "10.0.0.1:1:B", "10.0.0.1:3:A", "10.0.0.1:3:B",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("findings = %v, want %v (target order, port, ID)", got, want)
 	}
 }

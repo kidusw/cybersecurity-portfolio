@@ -88,7 +88,7 @@ type Prober interface {
 
 ## Lab for demos (lab/docker-compose.yml)
 
-An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80; 443 with a self-signed cert arrives in milestone 5), openssh-server (2222, the linuxserver image's port), vsftpd (21), redis (6379) and mysql (3306). Run NetRecon in a container on the same network so the scan never leaves your machine: `just lab-up`, `just lab-scan` (report in `reports/lab.json`), `just lab-down`.
+An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80; 443 with a self-signed cert; 8443 with legacy TLS 1.0/1.1 so the TLS findings have something to find), openssh-server (2222, the linuxserver image's port), vsftpd (21), redis (6379) and mysql (3306). Run NetRecon in a container on the same network so the scan never leaves your machine: `just lab-up`, `just lab-scan` (report in `reports/lab.json`), `just lab-down`.
 
 ## Windows notes
 
@@ -105,7 +105,7 @@ An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80
 - [x] Configurable timeouts and cancellation
 - [x] DNS resolution
 - [x] Basic service identification
-- [ ] TLS certificate inspection
+- [x] TLS certificate inspection
 - [ ] JSON and HTML reports
 - [ ] Unit and integration tests (`-race`)
 - [ ] Docker image + lab compose file

@@ -16,6 +16,7 @@ type matcher func(port int, data []byte) *models.Service
 // signatures is tried in order; the first match wins. Binary protocols come
 // first so a text regex never sees a MySQL packet.
 var signatures = []matcher{
+	matchTLSAlert,
 	matchMySQL,
 	matchSSH,
 	matchHTTP,
@@ -53,6 +54,18 @@ func Guess(port int) *models.Service {
 		name = "unknown"
 	}
 	return &models.Service{Name: name, Confidence: models.ConfidenceLow}
+}
+
+// --- TLS -------------------------------------------------------------------
+
+// matchTLSAlert recognizes a TLS alert record (content type 21, version
+// 3.x), which is what many TLS servers send back when they receive plain
+// text such as NetRecon's HTTP probe. tlsinspect then handshakes properly.
+func matchTLSAlert(_ int, data []byte) *models.Service {
+	if len(data) < 5 || data[0] != 0x15 || data[1] != 0x03 || data[2] > 0x04 {
+		return nil
+	}
+	return &models.Service{Name: "tls", Banner: "TLS alert", Confidence: models.ConfidenceMedium}
 }
 
 // --- SSH -------------------------------------------------------------------

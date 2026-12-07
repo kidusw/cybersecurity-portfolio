@@ -3,8 +3,10 @@
 // It opens one more connection to the port, sends at most one small, safe
 // probe (an HTTP HEAD request on HTTP ports, a Redis PING on the Redis port,
 // nothing on any other port), reads up to 1 KiB of whatever comes back and
-// matches it against a signature table (see signatures.go). It never sends
-// credentials, commands that change state, or anything else.
+// matches it against a signature table (see signatures.go). IdentifyTLS does
+// the same inside a TLS connection that tlsinspect has set up, sending HEAD
+// on HTTPS ports. It never sends credentials, commands that change state, or
+// anything else.
 package service
 
 import (
@@ -85,27 +87,60 @@ func (id Identifier) Identify(ctx context.Context, t models.Target, port int) *m
 		return Guess(port)
 	}
 	defer func() { _ = conn.Close() }()
+	return identifyConn(ctx, conn, port, probeFor(port), wait)
+}
+
+// IdentifyTLS names the service inside an established TLS connection,
+// sending DefaultTLSProbe(port) first. tlsinspect calls it after a
+// handshake. It does not close conn.
+func (id Identifier) IdentifyTLS(ctx context.Context, conn net.Conn, port int) *models.Service {
+	wait := id.ReadTimeout
+	if wait <= 0 {
+		wait = DefaultReadTimeout
+	}
+	if id.Timeout > 0 {
+		wait = min(wait, id.Timeout)
+	}
+	return identifyConn(ctx, conn, port, DefaultTLSProbe(port), wait)
+}
+
+// DefaultTLSProbe returns what to send inside TLS on a port: HEAD on common
+// HTTPS ports, nothing elsewhere (IMAPS, POP3S and SMTPS greet first).
+func DefaultTLSProbe(port int) string {
+	switch port {
+	case 443, 4443, 8443, 9443, 10443:
+		return ProbeHTTP
+	}
+	return ""
+}
+
+func identifyConn(ctx context.Context, conn net.Conn, port int, probe string, wait time.Duration) *models.Service {
 	// Unblock reads and writes as soon as the run is cancelled.
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
 
-	if probe := probeFor(port); probe != "" {
+	if probe != "" {
 		_ = conn.SetWriteDeadline(time.Now().Add(wait))
 		if _, err := io.WriteString(conn, probe); err != nil {
 			return Guess(port)
 		}
 	}
-	return Match(port, readBanner(conn, wait))
+	return Match(port, readBanner(ctx, conn, wait))
 }
 
-// readBanner reads until maxRead bytes, EOF, an error, or the deadline. The
-// deadline starts at wait and shrinks to grace once the first bytes arrive.
-func readBanner(conn net.Conn, wait time.Duration) []byte {
+// readBanner reads until maxRead bytes, EOF, an error, the deadline, or
+// cancellation. The deadline starts at wait and shrinks to grace once the
+// first bytes arrive. Checking ctx after each SetReadDeadline closes the
+// race with identifyConn's cancellation hook, which moves the deadline to now.
+func readBanner(ctx context.Context, conn net.Conn, wait time.Duration) []byte {
 	buf := make([]byte, maxRead)
 	n := 0
 	deadline := time.Now().Add(wait)
 	for n < len(buf) {
 		_ = conn.SetReadDeadline(deadline)
+		if ctx.Err() != nil {
+			break
+		}
 		m, err := conn.Read(buf[n:])
 		n += m
 		if err != nil {

@@ -24,7 +24,8 @@ flags + scope.yaml
  orchestrator.Run
       ├─ jobs chan (target, port)
       ├─ N workers ── rate.Limiter.Wait(ctx) ── scanner.Probe
-      │                 └─ if open: rate.Limiter.Wait(ctx) ── service.Identify (later: tlsinspect.Inspect)
+      │                 └─ if open: rate.Limiter.Wait(ctx) ── service.Identify
+      │                             if TLS candidate: rate.Limiter.Wait(ctx) ── tlsinspect.Inspect (+ service.IdentifyTLS)
       └─ results chan ──► collector (sorted PortResults, findings)
       ▼
  dns.Lookup (per hostname target, once; skipped for IPs, CIDRs and localhost)
@@ -36,10 +37,10 @@ flags + scope.yaml
 
 | Package | Responsibility | Depends on |
 |---|---|---|
-| `cmd/netrecon` | Cobra commands, flag wiring, signal handling, exit codes, terminal summary, DNS lookups after the scan | `config`, `scope`, `orchestrator`, `scanner`, `service`, `dns`, `reporter` |
+| `cmd/netrecon` | Cobra commands, flag wiring, signal handling, exit codes, terminal summary, DNS lookups after the scan | `config`, `scope`, `orchestrator`, `scanner`, `service`, `tlsinspect`, `dns`, `reporter` |
 | `internal/config` | Defaults, port-list parsing (`22,80`, `1-1024`, `top100`) and validation with upper limits (timeout ≤ 30 s, concurrency ≤ 1000, rate ≤ 1000/s) | stdlib |
 | `internal/scope` | Parse `scope.yaml` (strict keys; IPv4 /8 and IPv6 /32 are the broadest entries allowed); expand target CIDRs (at most 65,536 addresses per run); resolve hostnames; decide in/out of scope | `gopkg.in/yaml.v3`, `pkg/models` |
-| `internal/orchestrator` | Job generation, worker pool, rate limiting, cancellation, progress; calls an `Identifier` (interface) on open ports | `scanner`, `pkg/models` |
+| `internal/orchestrator` | Job generation, worker pool, rate limiting, cancellation, progress; calls an `Identifier` and a `TLSInspector` (interfaces) on open ports; collects findings | `scanner`, `pkg/models` |
 | `internal/scanner` | One TCP connect probe; classify open / closed / filtered | `pkg/models` |
 | `internal/service` | Banner grab, the two safe probes, signature matching, banner sanitizing | `pkg/models` |
 | `internal/dns` | A, AAAA, MX, TXT, NS and PTR lookups through `net.Resolver` | `pkg/models` |
@@ -85,7 +86,7 @@ By default the report lists only open ports; every host still gets open/closed/f
 ### Service identification
 The connect probe closes its connection at once, so identification opens one more connection to each open port. That dial waits for the shared rate limiter like any other and runs on the same worker, so `--rate` and `--concurrency` bound it too; `--no-service` turns it off.
 
-1. **Probe, only where the protocol needs one.** Services that speak first (SSH, FTP, SMTP, MySQL) get nothing. On common plain-HTTP ports (80, 81, 591, 3000, 5000, 8000, 8008, 8080, 8081, 8888, 9000) NetRecon sends `HEAD / HTTP/1.0\r\n\r\n`; on 6379 it sends `PING\r\n`. Neither changes state on the server. These two strings are the only bytes NetRecon ever writes to a target, and the integration tests check that a silent service receives nothing. The probe is sent straight away rather than after waiting for a banner, because HTTP and Redis servers never speak first and waiting would cost a full read timeout per port. TLS ports (443, 8443) get no plain-text probe; TLS inspection (milestone 5) handles them.
+1. **Probe, only where the protocol needs one.** Services that speak first (SSH, FTP, SMTP, MySQL) get nothing. On common plain-HTTP ports (80, 81, 591, 3000, 5000, 8000, 8008, 8080, 8081, 8888, 9000) NetRecon sends `HEAD / HTTP/1.0\r\n\r\n`; on 6379 it sends `PING\r\n`. Neither changes state on the server. These two strings are the only bytes NetRecon ever writes to a target, and the integration tests check that a silent service receives nothing. The probe is sent straight away rather than after waiting for a banner, because HTTP and Redis servers never speak first and waiting would cost a full read timeout per port. TLS ports (443, 8443) get no plain-text probe; TLS inspection handles them and then identifies the service inside TLS (see below).
 2. **Read.** Wait up to 1 s (never more than `--timeout`) for the first bytes, then keep reading for 150 ms more to collect multi-packet greetings, up to 1 KiB in all. Cancellation closes the connection immediately.
 3. **Match** against an ordered signature table (`internal/service/signatures.go`); the first match wins:
 
@@ -98,6 +99,7 @@ The connect probe closes its connection at once, so identification opens one mor
 | SMTP | `220 … ESMTP`/`SMTP` | Postfix, Exim, Sendmail, OpenSMTPD, Microsoft ESMTP |
 | FTP | `220` greeting naming FTP or a known server | vsftpd, ProFTPD, Pure-FTPd, FileZilla Server, Microsoft FTP |
 | bare `220` | A `220` greeting naming neither | Port decides: 21 → ftp, 25/465/587/2525 → smtp |
+| TLS alert | A TLS alert record (`0x15 0x03 0x0n`), typically a TLS server's reply to the HTTP probe | Name `tls`; marks the port for TLS inspection |
 
 Confidence is `high` when a protocol signature matched (and for FTP/SMTP, a known product), `medium` when only the protocol or a port hint matched, and `low` when nothing matched and the name is a guess from the port number (`unknown` for ports without a usual service). Unmatched banners are kept.
 
@@ -109,7 +111,33 @@ After the scan, every distinct hostname target gets A, AAAA, MX, NS and TXT quer
 The resolver is an interface (`dns.Resolver`, the subset of `*net.Resolver` used), and `main` passes `net.DefaultResolver` for both the scope check and these lookups, so tests use fakes and never touch real DNS.
 
 ### TLS inspection
-Handshake with `InsecureSkipVerify: true` so that broken certificates can still be inspected, then verify the chain and hostname separately with `x509.Certificate.Verify` and `VerifyHostname`. Verification failures become findings, not errors. Findings in v1.0: expired or not-yet-valid certificate, self-signed certificate, untrusted chain, hostname mismatch, TLS 1.0 or 1.1 negotiated.
+**Which ports.** TLS is tried on an open port when it is a well-known implicit-TLS port (443, 465, 636, 853, 989–995, 2376, 3269, 4443, 5061, 5986, 6443, 8443, 9443, 10443), when service detection saw a TLS alert, or when the port stayed silent during service detection (many TLS services wait for the client). Ports with a recognized plain-text service are skipped, and with `--no-service` only the well-known ports are tried. The handshake is one more connection, so it waits for the rate limiter like every other dial. `--no-tls` turns inspection off. STARTTLS (SMTP 25/587, IMAP 143, FTP `AUTH TLS`) is not attempted.
+
+**Handshake.** `tls.Client` with `InsecureSkipVerify: true`, so broken certificates can still be inspected, with `MinVersion` lowered to TLS 1.0 and every cipher suite Go implements (including the ones `tls.InsecureCipherSuites` lists), so legacy servers are reported rather than failing the handshake. For a hostname target the name is sent as SNI. The handshake is bounded by `--timeout` and the run's context.
+
+**Recorded** (`models.TLSInfo`): negotiated version and cipher suite, SNI sent, leaf subject, issuer, SANs (DNS names and IPs), serial number, signature algorithm, public key (`RSA 2048`, `ECDSA P-256`, `Ed25519`), validity dates, and the results below. Certificate text is chosen by whoever made the certificate, so control characters are stripped and fields are capped at 256 bytes.
+
+**Verification**, separate from the handshake:
+- *Chain:* `x509.Certificate.Verify` with the system roots and the intermediates the server sent, at a moment inside the leaf's validity period. That way an expired certificate with a good chain is reported as expired, not as untrusted, and an untrusted chain is still caught when the certificate has also expired. `verified` and `verify_error` record the result.
+- *Self-signed:* issuer equals subject and the certificate's own key verifies its signature (`CheckSignature`, since `CheckSignatureFrom` also demands the CA flag, which many self-signed server certificates lack).
+- *Hostname:* `VerifyHostname` against the target's name, only when the target was given as a hostname. Scanning by IP does not check names, because it would flag almost every certificate.
+
+**Findings** (`ScanReport.findings`, sorted by target, port and ID):
+
+| ID | Severity | When |
+|---|---|---|
+| `TLS-EXPIRED` | high | now is after NotAfter |
+| `TLS-NOT-YET-VALID` | medium | now is before NotBefore |
+| `TLS-EXPIRING-SOON` | low | fewer than 30 days left |
+| `TLS-SELF-SIGNED` | medium | self-signed (replaces the untrusted-chain finding) |
+| `TLS-UNTRUSTED-CHAIN` | medium | chain does not reach a trusted root |
+| `TLS-HOSTNAME-MISMATCH` | medium | hostname target not covered by the certificate |
+| `TLS-WEAK-VERSION` | medium | TLS 1.0 or 1.1 negotiated (RFC 8996) |
+| `TLS-WEAK-KEY` | medium | RSA key under 2048 bits |
+
+Findings are observations, not failures: they never change the exit code.
+
+**Service inside TLS.** After the handshake, `service.IdentifyTLS` runs on the TLS connection: HEAD on HTTPS ports (443, 4443, 8443, 9443, 10443), otherwise it just reads (IMAPS, POP3S and SMTPS greet first). If that result is more confident than the plain-text one it replaces it, with `http` renamed `https`. A TLS port where nothing more is known is named `tls`.
 
 ### Reports
 - JSON is the source of truth. It is produced by `encoding/json` from `models.ScanReport` and carries `"schema_version"` so consumers can detect changes.
@@ -143,7 +171,7 @@ Per-port network errors are not failures; they decide the port state.
 - **Fuzzing**: `FuzzMatch` runs its seed corpus in every `go test`; `go test -fuzz FuzzMatch ./internal/service` searches further.
 - **Integration tests** without external network: `net.Listen` on `127.0.0.1:0` for an open port; a port opened and then closed for `closed`; fake SSH, FTP, SMTP, HTTP, Redis and MySQL servers on loopback that speak each protocol's greeting or answer its probe, and record what the client sent; in-test TLS servers using certificates generated with `crypto/x509` (expired, self-signed, wrong host).
 - **Race detector**: CI runs `go test -race ./...` on Ubuntu and Windows.
-- **Lab tests** (manual, milestone 4 onward): `lab/docker-compose.yml` runs nginx, openssh-server (port 2222), vsftpd, Redis and MySQL on an `internal: true` network (172.28.0.0/24, allowed by `lab/scope.lab.yaml`). `just lab-scan` cross-compiles a static Linux binary and runs it from a container on the same network, writing `reports/lab.json`.
+- **Lab tests** (manual, milestone 4 onward): `lab/docker-compose.yml` runs nginx (80, TLS on 443, legacy TLS 1.0/1.1 on 8443, self-signed certificate made at start-up by a one-shot `alpine/openssl` container), openssh-server (port 2222), vsftpd, Redis and MySQL on an `internal: true` network (172.28.0.0/24, allowed by `lab/scope.lab.yaml`). `just lab-scan` cross-compiles a static Linux binary and runs it from a container on the same network, writing `reports/lab.json`.
 
 ## Limitations (to be documented in the README)
 
@@ -152,4 +180,6 @@ Per-port network errors are not failures; they decide the port state.
 - Service identification is banner-based and can be fooled by a service that lies about itself. It opens a second connection to every open port, which also shows up in target logs.
 - Banners keep printable ASCII only; non-ASCII text in a greeting becomes spaces.
 - Services that wait for the client on ports without a probe (for example PostgreSQL, RDP, SMB) are reported by port-number guess with low confidence.
+- TLS inspection reports the version the server negotiated with a client offering TLS 1.0–1.3. A server that would still accept TLS 1.0 from an old client, but prefers 1.3, is not flagged. STARTTLS services are not inspected.
+- Chain verification uses the scanning machine's trust store, so results can differ between Windows, Linux and the distroless container.
 - IPv6 CIDR expansion is capped to keep target lists reasonable.

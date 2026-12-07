@@ -73,17 +73,37 @@ type Service struct {
 }
 
 // TLSInfo describes the TLS handshake and leaf certificate of a port.
+//
+// Verified says whether the chain leads to a trusted root at a time inside
+// the leaf's validity period (so an expired but otherwise good certificate
+// still verifies; Expired reports that separately). HostnameMatch is set only
+// when the target was given as a hostname.
 type TLSInfo struct {
-	Version     string    `json:"version"`
-	CipherSuite string    `json:"cipher_suite"`
-	Subject     string    `json:"subject"`
-	Issuer      string    `json:"issuer"`
-	SANs        []string  `json:"sans,omitempty"`
-	NotBefore   time.Time `json:"not_before"`
-	NotAfter    time.Time `json:"not_after"`
-	SelfSigned  bool      `json:"self_signed"`
-	Expired     bool      `json:"expired"`
+	Version            string    `json:"version"`
+	CipherSuite        string    `json:"cipher_suite"`
+	ServerName         string    `json:"server_name,omitempty"` // SNI sent, if any
+	Subject            string    `json:"subject"`
+	Issuer             string    `json:"issuer"`
+	SANs               []string  `json:"sans,omitempty"`
+	SerialNumber       string    `json:"serial_number"`
+	SignatureAlgorithm string    `json:"signature_algorithm"`
+	PublicKey          string    `json:"public_key"` // e.g. "RSA 2048", "ECDSA P-256"
+	NotBefore          time.Time `json:"not_before"`
+	NotAfter           time.Time `json:"not_after"`
+	SelfSigned         bool      `json:"self_signed"`
+	Expired            bool      `json:"expired"`
+	Verified           bool      `json:"verified"`
+	VerifyError        string    `json:"verify_error,omitempty"`
+	HostnameMatch      *bool     `json:"hostname_match,omitempty"`
 }
+
+// Finding severities, most severe first.
+const (
+	SeverityHigh   = "high"
+	SeverityMedium = "medium"
+	SeverityLow    = "low"
+	SeverityInfo   = "info"
+)
 
 // DNSRecord is one DNS answer. Name is the name or address that was
 // queried when it differs from the report key: for PTR records it is the IP
