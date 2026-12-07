@@ -53,6 +53,8 @@ jobs:
           args: release --snapshot --clean
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # OSS GoReleaser cannot parse prefixed tags (netrecon/v1.0.0).
+          GORELEASER_CURRENT_TAG: v${{ steps.version.outputs.version }}
 
       - name: Publish GitHub release
         working-directory: netrecon

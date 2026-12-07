@@ -95,6 +95,10 @@ jobs:
           version: "~> v2"
           workdir: netrecon
           args: release --snapshot --clean
+        env:
+          # OSS GoReleaser cannot parse the monorepo's prefixed tags
+          # (netrecon/v1.0.0), so give it a plain semver tag to read instead.
+          GORELEASER_CURRENT_TAG: v0.0.0
 
   docker:
     name: Docker image
