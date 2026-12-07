@@ -140,8 +140,14 @@ Findings are observations, not failures: they never change the exit code.
 **Service inside TLS.** After the handshake, `service.IdentifyTLS` runs on the TLS connection: HEAD on HTTPS ports (443, 4443, 8443, 9443, 10443), otherwise it just reads (IMAPS, POP3S and SMTPS greet first). If that result is more confident than the plain-text one it replaces it, with `http` renamed `https`. A TLS port where nothing more is known is named `tls`.
 
 ### Reports
-- JSON is the source of truth. It is produced by `encoding/json` from `models.ScanReport` and carries `"schema_version"` so consumers can detect changes.
-- HTML is a single self-contained file (inline CSS, no external assets, no JavaScript needed) rendered with `html/template`, which escapes banners and certificate fields. That matters because those strings come from the scanned host and are untrusted.
+- JSON is the source of truth. It is produced by `encoding/json` from `models.ScanReport` and carries `"schema_version"` so consumers can detect changes. The schema and its stability rules are in [report-schema.md](report-schema.md). A golden-file test (`internal/reporter`, `testdata/report_golden.json`) fails on any change to the encoded form, so the schema cannot drift by accident; `go test ./internal/reporter -update` rewrites it after a deliberate change.
+- HTML is a single self-contained file (inline CSS, no external assets, no JavaScript) rendered with `html/template` from an embedded template (`internal/reporter/report.html.tmpl`). The template escapes banners, certificate fields and DNS values by context, which matters because those strings come from the scanned host. As a second line of defense the page sets `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, so nothing can execute or load even if an escape were missed. Tests push `<script>` and `<img onerror>` payloads through every untrusted field. Findings are listed most severe first; it adapts to light and dark mode.
+- `netrecon report --input scan.json [-o scan.html] [--format html|json]` renders a saved JSON report, so a scan never has to be repeated to get another format. It refuses files that are not NetRecon reports of a known schema version.
+
+### Packaging and release
+- **Container image** (`Dockerfile`): multi-stage. The build stage (`golang:1.27-alpine`) runs `go mod download && go mod verify`, then builds a static binary (`CGO_ENABLED=0`, `-trimpath`, version via `-ldflags`). The run stage is `gcr.io/distroless/static-debian13:nonroot`: no shell or package manager, CA certificates included for TLS verification, UID 65532. Connect scanning needs no capabilities, so none are added. The image is about 19 MB. The lab's scanner service uses it.
+- **Release archives** (`.goreleaser.yaml`): Windows, Linux and macOS for amd64 and arm64, `.zip` on Windows and `.tar.gz` elsewhere, with README, example scope file and schema doc, plus `checksums.txt`. The monorepo's prefixed tags (`netrecon/v1.0.0`) need GoReleaser Pro's monorepo mode, so the OSS edition is used only to build, in snapshot mode with the version from the tag, and `.github/workflows/netrecon-release.yml` publishes `dist/` to a GitHub release for the tag with `gh release create --verify-tag`. Versions below 1.0 and pre-releases are marked as pre-releases.
+- **CI** (`.github/workflows/netrecon.yml`) also runs a GoReleaser snapshot build of every archive and builds and smoke-tests the image (runs as `nonroot`, prints its version, exits 2 without a scope file), so packaging breaks are caught before a tag is pushed.
 
 ## Dependencies
 
@@ -173,7 +179,7 @@ Per-port network errors are not failures; they decide the port state.
 - **Race detector**: CI runs `go test -race ./...` on Ubuntu and Windows.
 - **Lab tests** (manual, milestone 4 onward): `lab/docker-compose.yml` runs nginx (80, TLS on 443, legacy TLS 1.0/1.1 on 8443, self-signed certificate made at start-up by a one-shot `alpine/openssl` container), openssh-server (port 2222), vsftpd, Redis and MySQL on an `internal: true` network (172.28.0.0/24, allowed by `lab/scope.lab.yaml`). `just lab-scan` cross-compiles a static Linux binary and runs it from a container on the same network, writing `reports/lab.json`.
 
-## Limitations (to be documented in the README)
+## Limitations (also in the README)
 
 - Connect scans complete handshakes and are visible in target logs.
 - Firewalls that drop packets make closed ports look `filtered`; heavy rate limits on the target can do the same.

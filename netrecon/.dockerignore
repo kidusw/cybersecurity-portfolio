@@ -1,0 +1,10 @@
+# Keep the build context small and free of local data.
+.git
+bin/
+dist/
+reports/
+*.exe
+scope.yaml
+examples/
+lab/
+docs/

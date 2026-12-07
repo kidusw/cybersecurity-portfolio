@@ -41,23 +41,37 @@ tidy:
 # Everything CI checks except the race detector
 check: vet lint test
 
-# Build a static Linux binary for the lab scanner container (bin/netrecon-linux)
-lab-build $GOOS="linux" $GOARCH="amd64" $CGO_ENABLED="0":
-    go build -trimpath -ldflags "-X main.version={{version}}" -o bin/netrecon-linux ./cmd/netrecon
+# Build the container image (multi-stage, distroless, non-root)
+docker-build:
+    docker build -t netrecon:{{version}} -t netrecon:latest --build-arg VERSION={{version}} .
+
+# Render a saved JSON report as HTML, e.g. just html reports/lab.json
+html input:
+    go run ./cmd/netrecon report --input {{input}} -o {{without_extension(input)}}.html
+
+# Build release archives locally with GoReleaser, without publishing (dist/)
+release-snapshot:
+    goreleaser release --snapshot --clean
+
+# Record docs/demo.gif with VHS (winget install charmbracelet.vhs; needs ttyd and ffmpeg)
+demo: lab-up
+    docker compose -f lab/docker-compose.yml build scanner
+    vhs docs/demo.tape
 
 # Start the Docker lab (internal network only; needs Docker running)
 lab-up:
     docker compose -f lab/docker-compose.yml up -d --wait
 
-# Scan the lab from a container on its network; report goes to reports/lab.json
-lab-scan: lab-build lab-up
-    docker compose -f lab/docker-compose.yml run --rm scanner
+# Scan the lab from a container on its network; writes reports/lab.json and reports/lab.html
+lab-scan: lab-up
+    docker compose -f lab/docker-compose.yml run --rm --build scanner
+    go run ./cmd/netrecon report --input reports/lab.json -o reports/lab.html
 
-# Stop the lab and remove its containers and network
+# Stop the lab and remove its containers, network and certificate volume
 lab-down:
     docker compose -f lab/docker-compose.yml --profile scan down -v
 
 # Remove build output
 clean:
     go clean
-    {{ if os_family() == "windows" { "if (Test-Path bin) { Remove-Item -Recurse -Force bin }" } else { "rm -rf bin" } }}
+    {{ if os_family() == "windows" { "foreach ($d in 'bin','dist') { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }" } else { "rm -rf bin dist" } }}

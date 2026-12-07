@@ -2,6 +2,7 @@
 # behave the same on Windows and Linux.
 * text=auto eol=lf
 *.png binary
+*.jpg binary
 *.gif binary
 *.pcap binary
 *.pcapng binary

@@ -2,7 +2,7 @@
 
 Security tools, labs and write-ups by **Kidus Workneh Abebe**, a software engineer moving into security engineering, with a focus on AI security, systems security and network security.
 
-This repository is the landing page for my security work. Each tool below will be built as its own repository in Go or Python, to engineering standards: modular design, tests, CI and documentation.
+This repository holds my security work. Each tool lives in its own folder, as its own Go module or Python project, built to engineering standards: modular design, tests, CI and documentation.
 
 ## Labs
 
@@ -16,17 +16,17 @@ A home security operations centre (SOC) lab for simulating attacks and practisin
 
 Workflow: simulate real-world attacks from Kali → collect endpoint logs with Sysmon → ingest them into Splunk and Wazuh → analyze the logs to detect and trace the attack → write an incident report.
 
-## Security Tools (planned)
+## Security Tools
 
 | Tool | Language | Focus | Status |
 | --- | --- | --- | --- |
-| **NetRecon** | Go | Concurrent network reconnaissance: TCP port discovery, service identification, DNS enumeration and TLS inspection, with JSON and HTML reports | Planned |
+| **[NetRecon](netrecon/)** | Go | Concurrent network reconnaissance: TCP port discovery, service identification, DNS enumeration and TLS inspection, with JSON and HTML reports | v1.0 in progress |
 | **WebGuard** | Python | Web security scanner: security headers, CSP, HSTS, cookie flags and TLS certificates, with severity ratings and remediation advice | Planned |
 | **APIsec** | Python | REST API testing from OpenAPI specifications: authentication, authorization (BOLA) and rate limiting, based on the OWASP API Security Top 10 | Planned |
 | **PacketScope** | Python | PCAP analyzer: protocol identification, traffic summaries, and suspicious DNS and connection patterns | Planned |
 | **GitLeakGuard** | Go | Secret scanner for files and Git history, with custom rules, masked output and SARIF reports for CI | Planned |
 
-Links to each repository will be added here as the tools are released.
+Links are added here as each tool is released.
 
 ## Related projects
 

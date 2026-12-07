@@ -1,5 +1,6 @@
-// Package reporter writes scan reports. JSON is the source of truth; the
-// single-file HTML report arrives in milestone 6.
+// Package reporter writes scan reports. JSON is the source of truth (its
+// schema is documented in docs/report-schema.md); HTML is a single
+// self-contained page for people, rendered from the same ScanReport.
 package reporter
 
 import (
@@ -9,6 +10,18 @@ import (
 
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/pkg/models"
 )
+
+// Write writes r in format "json" or "html".
+func Write(w io.Writer, format string, r models.ScanReport) error {
+	switch format {
+	case "json":
+		return WriteJSON(w, r)
+	case "html":
+		return WriteHTML(w, r)
+	default:
+		return fmt.Errorf("unknown report format %q", format)
+	}
+}
 
 // WriteJSON writes the report as indented JSON followed by a newline. Nil
 // slices are written as [] so consumers never have to handle null.

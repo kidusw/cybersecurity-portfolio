@@ -106,11 +106,11 @@ An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80
 - [x] DNS resolution
 - [x] Basic service identification
 - [x] TLS certificate inspection
-- [ ] JSON and HTML reports
-- [ ] Unit and integration tests (`-race`)
-- [ ] Docker image + lab compose file
-- [ ] GitHub Actions CI (Linux + Windows)
-- [ ] README, demo GIF, sample report
+- [x] JSON and HTML reports
+- [x] Unit and integration tests (`-race`)
+- [x] Docker image + lab compose file
+- [x] GitHub Actions CI (Linux + Windows)
+- [ ] README, demo GIF, sample report (README, sample report in `examples/` and an HTML report screenshot are done; the demo GIF is still to record)
 
 ## Portfolio deliverables
 

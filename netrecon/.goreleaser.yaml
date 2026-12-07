@@ -1,0 +1,51 @@
+# GoReleaser config for NetRecon (OSS GoReleaser v2).
+#
+# The monorepo uses prefixed tags (netrecon/v1.0.0). Prefixed tags need
+# GoReleaser Pro's monorepo support, so instead GoReleaser only builds here,
+# in snapshot mode with the version passed in VERSION, and the release
+# workflow (.github/workflows/netrecon-release.yml) publishes dist/ to the
+# GitHub release for the tag with the gh CLI.
+#
+#   VERSION=1.0.0 goreleaser release --snapshot --clean   # from netrecon/
+version: 2
+
+project_name: netrecon
+
+builds:
+  - id: netrecon
+    main: ./cmd/netrecon
+    binary: netrecon
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: netrecon
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - configs/scope.example.yaml
+      - docs/report-schema.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  # VERSION is set by the release workflow from the tag (netrecon/v1.2.3 -> 1.2.3).
+  version_template: '{{ if index .Env "VERSION" }}{{ .Env.VERSION }}{{ else }}0.0.0-dev+{{ .ShortCommit }}{{ end }}'
+
+release:
+  disable: true
+
+changelog:
+  disable: true

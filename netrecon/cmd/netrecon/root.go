@@ -76,6 +76,6 @@ packet is sent. Only scan systems you own or have written permission to test.`,
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{err}
 	})
-	root.AddCommand(newScanCmd(res))
+	root.AddCommand(newScanCmd(res), newReportCmd())
 	return root
 }

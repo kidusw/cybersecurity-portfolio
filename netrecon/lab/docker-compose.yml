@@ -1,7 +1,7 @@
 # NetRecon demo lab: five services on an internal-only Docker network.
 #
 #   just lab-up     start the services
-#   just lab-scan   build a Linux binary and scan the lab from a container
+#   just lab-scan   build the NetRecon image and scan the lab from a container
 #   just lab-down   stop and remove everything
 #
 # The network is "internal: true", so containers on it cannot reach the
@@ -92,11 +92,18 @@ services:
       lab:
         ipv4_address: 172.28.0.14
 
-  # One-shot scanner, only started by `just lab-scan` (profile "scan"). It
-  # runs the static Linux binary built into ../bin by `just lab-build`.
+  # One-shot scanner, only started by `just lab-scan` (profile "scan"). It is
+  # the NetRecon image from ../Dockerfile: distroless, non-root. The report
+  # goes to ../reports; on Linux, run as your own user so it can write there:
+  #   NETRECON_UID=$(id -u) NETRECON_GID=$(id -g) just lab-scan
   scanner:
-    image: alpine:3.21
+    build:
+      context: ..
+      args:
+        VERSION: lab
+    image: netrecon:lab
     profiles: [scan]
+    user: "${NETRECON_UID:-65532}:${NETRECON_GID:-65532}"
     depends_on:
       web: { condition: service_started }
       ssh: { condition: service_started }
@@ -104,11 +111,9 @@ services:
       redis: { condition: service_started }
       mysql: { condition: service_healthy } # MySQL takes a few seconds to start
     volumes:
-      - ../bin/netrecon-linux:/usr/local/bin/netrecon:ro
       - ./scope.lab.yaml:/lab/scope.yaml:ro
       - ../reports:/reports
     command:
-      - netrecon
       - scan
       - --scope-file=/lab/scope.yaml
       - --targets=172.28.0.10,172.28.0.11,172.28.0.12,172.28.0.13,172.28.0.14

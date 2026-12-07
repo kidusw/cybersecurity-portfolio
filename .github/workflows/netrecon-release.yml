@@ -1,0 +1,70 @@
+name: netrecon-release
+
+# Runs when a NetRecon release tag is pushed, e.g. netrecon/v1.0.0. Builds
+# archives for Windows, Linux and macOS (amd64 and arm64) with GoReleaser and
+# attaches them, with checksums, to a GitHub release for the tag.
+
+on:
+  push:
+    tags:
+      - "netrecon/v*"
+
+permissions:
+  contents: write # create the release and upload assets
+
+concurrency:
+  group: netrecon-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: netrecon/go.mod
+          cache-dependency-path: netrecon/go.sum
+
+      - name: Version from tag
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#netrecon/v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag $GITHUB_REF_NAME is not netrecon/vX.Y.Z" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        working-directory: netrecon
+        run: go test -race -count=1 ./...
+
+      - name: Build archives
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          workdir: netrecon
+          args: release --snapshot --clean
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
+      - name: Publish GitHub release
+        working-directory: netrecon
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          prerelease=""
+          [[ "$VERSION" == *-* || "$VERSION" == 0.* ]] && prerelease="--prerelease"
+          gh release create "$GITHUB_REF_NAME" \
+            --title "NetRecon v$VERSION" \
+            --notes "NetRecon v$VERSION. See netrecon/README.md and netrecon/docs/PLAN.md. Verify downloads with checksums.txt." \
+            --verify-tag $prerelease \
+            dist/*.tar.gz dist/*.zip dist/checksums.txt

@@ -1,0 +1,118 @@
+{
+  "schema_version": "1",
+  "tool": "netrecon",
+  "version": "v1.0.0",
+  "started_at": "2026-12-07T18:00:00Z",
+  "finished_at": "2026-12-07T18:00:02.5Z",
+  "interrupted": true,
+  "scope": [
+    "172.28.0.0/24",
+    "web.lab.test"
+  ],
+  "ports": "22,443,3306",
+  "hosts": [
+    {
+      "host": "web.lab.test",
+      "ip": "172.28.0.10",
+      "reachable": true,
+      "open": 1,
+      "closed": 2,
+      "filtered": 0
+    },
+    {
+      "host": "172.28.0.14",
+      "ip": "172.28.0.14",
+      "reachable": true,
+      "open": 1,
+      "closed": 1,
+      "filtered": 1
+    }
+  ],
+  "results": [
+    {
+      "host": "web.lab.test",
+      "ip": "172.28.0.10",
+      "port": 443,
+      "state": "open",
+      "reason": "syn-ack",
+      "latency_ns": 1500000,
+      "service": {
+        "name": "https",
+        "product": "nginx",
+        "version": "1.27.5",
+        "banner": "HTTP/1.1 200 OK | Server: \u003cscript\u003ealert(\"x\")\u003c/script\u003e",
+        "confidence": "high"
+      },
+      "tls": {
+        "version": "TLS 1.1",
+        "cipher_suite": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "server_name": "web.lab.test",
+        "subject": "CN=\u003cimg src=x onerror=alert(1)\u003e",
+        "issuer": "CN=\u003cimg src=x onerror=alert(1)\u003e",
+        "sans": [
+          "web"
+        ],
+        "serial_number": "1a2b",
+        "signature_algorithm": "SHA256-RSA",
+        "public_key": "RSA 2048",
+        "not_before": "2026-11-07T18:00:00Z",
+        "not_after": "2026-12-06T18:00:00Z",
+        "self_signed": true,
+        "expired": true,
+        "verified": false,
+        "verify_error": "x509: certificate signed by unknown authority",
+        "hostname_match": false
+      }
+    },
+    {
+      "host": "172.28.0.14",
+      "ip": "172.28.0.14",
+      "port": 3306,
+      "state": "open",
+      "reason": "syn-ack",
+      "latency_ns": 800000,
+      "service": {
+        "name": "mysql",
+        "product": "MySQL",
+        "version": "8.4.13",
+        "banner": "8.4.13",
+        "confidence": "high"
+      }
+    }
+  ],
+  "dns": {
+    "web.lab.test": [
+      {
+        "type": "A",
+        "value": "172.28.0.10"
+      },
+      {
+        "type": "TXT",
+        "value": "\"\u003e\u003cscript\u003ealert(2)\u003c/script\u003e"
+      },
+      {
+        "type": "PTR",
+        "name": "172.28.0.10",
+        "value": "web."
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "TLS-EXPIRED",
+      "title": "Certificate has expired",
+      "severity": "high",
+      "detail": "Expired.",
+      "target": "web.lab.test (172.28.0.10)",
+      "port": 443
+    },
+    {
+      "id": "TLS-WEAK-VERSION",
+      "title": "Deprecated TLS version negotiated",
+      "severity": "medium",
+      "detail": "TLS 1.1.",
+      "target": "web.lab.test (172.28.0.10)",
+      "port": 443
+    }
+  ]
+}

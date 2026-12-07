@@ -64,9 +64,6 @@ func runScan(ctx context.Context, cfg *config.Config, res dns.Resolver, stdout, 
 	if err := cfg.Validate(); err != nil {
 		return usageError{err}
 	}
-	if cfg.Format == config.FormatHTML {
-		return usageError{errors.New("HTML reports arrive in milestone 6; use --format json for now")}
-	}
 	sc, err := scope.Load(cfg.ScopeFile)
 	if err != nil {
 		return usageError{err}
@@ -136,7 +133,7 @@ func runScan(ctx context.Context, cfg *config.Config, res dns.Resolver, stdout, 
 	report.FinishedAt = time.Now().UTC()
 
 	printSummary(stderr, report, result)
-	if err := reporter.WriteJSON(out, report); err != nil {
+	if err := reporter.Write(out, cfg.Format, report); err != nil {
 		return err
 	}
 	if out != stdout {

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>NetRecon report 2026-12-07 18:28:34 UTC</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --text: #1d1f21; --muted: #5f6368; --line: #e2e2de;
+  --accent: #1f5f8b; --code: #f0f0ec;
+  --high: #b3261e; --medium: #b35c00; --low: #5b6b00; --info: #3b5b8c; --ok: #1e7b45;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a; --panel: #1c1f23; --text: #e6e6e3; --muted: #9aa0a6; --line: #30343a;
+    --accent: #7cb8e4; --code: #24282d;
+    --high: #f2867f; --medium: #f0a95b; --low: #c1cf6b; --info: #8fb2e6; --ok: #6fcf97;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 18px; margin: 36px 0 12px; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 14px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.warn { border-left: 4px solid var(--medium); background: var(--panel); padding: 10px 14px; margin: 16px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.stat .n { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stat .l { color: var(--muted); font-size: 13px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+.panel > header { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.panel > header .counts { color: var(--muted); font-size: 13px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.ports { table-layout: fixed; min-width: 720px; }
+code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.sev { display: inline-block; min-width: 64px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.sev-high { color: var(--high); } .sev-medium { color: var(--medium); } .sev-low { color: var(--low); } .sev-info { color: var(--info); }
+.state-open { color: var(--ok); font-weight: 600; } .state-closed, .state-filtered { color: var(--muted); }
+.tls { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.tls b { color: var(--text); font-weight: 500; }
+.bad { color: var(--high); font-weight: 600; }
+.muted { color: var(--muted); }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>NetRecon scan report</h1>
+<p class="sub">netrecon lab · report schema 1</p>
+
+<dl class="meta">
+  <dt>Started</dt><dd>2026-12-07 18:28:34 UTC</dd>
+  <dt>Duration</dt><dd>1.9s</dd>
+  <dt>Ports</dt><dd><code>21,22,80,443,2222,3306,6379,8080,8443</code></dd>
+  <dt>Scope</dt><dd><code>172.28.0.0/24</code></dd>
+</dl>
+
+
+<div class="stats">
+  <div class="stat"><div class="n">5</div><div class="l">hosts scanned</div></div>
+  <div class="stat"><div class="n">5</div><div class="l">hosts reachable</div></div>
+  <div class="stat"><div class="n">7</div><div class="l">open ports</div></div>
+  <div class="stat"><div class="n">3</div><div class="l">findings · <span class="sev-medium">3 medium</span></div></div>
+</div>
+
+<h2>Findings</h2>
+
+<div class="panel scroll"><table>
+  <thead><tr><th>Severity</th><th>Finding</th><th>Target</th><th>Detail</th></tr></thead>
+  <tbody>
+  
+  <tr>
+    <td><span class="sev sev-medium">medium</span></td>
+    <td>Self-signed certificate<br><span class="mono muted">TLS-SELF-SIGNED</span></td>
+    <td class="mono">172.28.0.10:443</td>
+    <td>The certificate is signed by its own key, so clients cannot verify the server&#39;s identity.</td>
+  </tr>
+  
+  <tr>
+    <td><span class="sev sev-medium">medium</span></td>
+    <td>Self-signed certificate<br><span class="mono muted">TLS-SELF-SIGNED</span></td>
+    <td class="mono">172.28.0.10:8443</td>
+    <td>The certificate is signed by its own key, so clients cannot verify the server&#39;s identity.</td>
+  </tr>
+  
+  <tr>
+    <td><span class="sev sev-medium">medium</span></td>
+    <td>Deprecated TLS version negotiated<br><span class="mono muted">TLS-WEAK-VERSION</span></td>
+    <td class="mono">172.28.0.10:8443</td>
+    <td>TLS 1.1 was negotiated; TLS 1.0 and 1.1 are deprecated (RFC 8996).</td>
+  </tr>
+  
+  </tbody>
+</table></div>
+
+
+<h2>Hosts</h2>
+
+<section class="panel">
+  <header>
+    <h3 class="mono">172.28.0.10</h3>
+    <span class="counts">reachable · 3 open · 6 closed · 0 filtered</span>
+  </header>
+  
+  <div class="scroll"><table class="ports">
+    <colgroup><col style="width: 11%"><col style="width: 17%"><col style="width: 20%"><col></colgroup>
+    <thead><tr><th>Port</th><th>State</th><th>Service</th><th>Details</th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td class="num mono">80/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 400µs</span></td>
+      <td><strong>http</strong><br>nginx 1.27.5<br><span class="muted">high confidence</span></td>
+      <td>
+        <code>HTTP/1.1 200 OK | Server: nginx/1.27.5</code>
+        
+      </td>
+    </tr>
+    
+    <tr>
+      <td class="num mono">443/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 340µs</span></td>
+      <td><strong>https</strong><br>nginx 1.27.5<br><span class="muted">high confidence</span></td>
+      <td>
+        <code>HTTP/1.1 200 OK | Server: nginx/1.27.5</code>
+        
+        <div class="tls">
+          <b>TLS 1.3</b> · TLS_AES_128_GCM_SHA256<br>
+          Subject <b>CN=web</b> · issuer CN=web<br>
+          SANs web, 172.28.0.10<br>
+          RSA 2048 · SHA256-RSA · valid 2026-12-07 to 2027-12-07<br>
+          <span class="bad">self-signed</span>
+        </div>
+        
+      </td>
+    </tr>
+    
+    <tr>
+      <td class="num mono">8443/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 360µs</span></td>
+      <td><strong>https</strong><br>nginx 1.27.5<br><span class="muted">high confidence</span></td>
+      <td>
+        <code>HTTP/1.1 200 OK | Server: nginx/1.27.5</code>
+        
+        <div class="tls">
+          <b>TLS 1.1</b> · TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA<br>
+          Subject <b>CN=web</b> · issuer CN=web<br>
+          SANs web, 172.28.0.10<br>
+          RSA 2048 · SHA256-RSA · valid 2026-12-07 to 2027-12-07<br>
+          <span class="bad">self-signed</span>
+        </div>
+        
+      </td>
+    </tr>
+    
+    </tbody>
+  </table></div>
+  
+</section>
+
+<section class="panel">
+  <header>
+    <h3 class="mono">172.28.0.11</h3>
+    <span class="counts">reachable · 1 open · 8 closed · 0 filtered</span>
+  </header>
+  
+  <div class="scroll"><table class="ports">
+    <colgroup><col style="width: 11%"><col style="width: 17%"><col style="width: 20%"><col></colgroup>
+    <thead><tr><th>Port</th><th>State</th><th>Service</th><th>Details</th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td class="num mono">2222/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 480µs</span></td>
+      <td><strong>ssh</strong><br>OpenSSH 10.3<br><span class="muted">high confidence</span></td>
+      <td>
+        <code>SSH-2.0-OpenSSH_10.3</code>
+        
+      </td>
+    </tr>
+    
+    </tbody>
+  </table></div>
+  
+</section>
+
+<section class="panel">
+  <header>
+    <h3 class="mono">172.28.0.12</h3>
+    <span class="counts">reachable · 1 open · 8 closed · 0 filtered</span>
+  </header>
+  
+  <div class="scroll"><table class="ports">
+    <colgroup><col style="width: 11%"><col style="width: 17%"><col style="width: 20%"><col></colgroup>
+    <thead><tr><th>Port</th><th>State</th><th>Service</th><th>Details</th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td class="num mono">21/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 440µs</span></td>
+      <td><strong>ftp</strong><br><span class="muted">medium confidence</span></td>
+      <td>
+        <code>220 Welcome Alpine ftp server https://hub.docker.com/r/delfer/alpine-ftp-server/</code>
+        
+      </td>
+    </tr>
+    
+    </tbody>
+  </table></div>
+  
+</section>
+
+<section class="panel">
+  <header>
+    <h3 class="mono">172.28.0.13</h3>
+    <span class="counts">reachable · 1 open · 8 closed · 0 filtered</span>
+  </header>
+  
+  <div class="scroll"><table class="ports">
+    <colgroup><col style="width: 11%"><col style="width: 17%"><col style="width: 20%"><col></colgroup>
+    <thead><tr><th>Port</th><th>State</th><th>Service</th><th>Details</th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td class="num mono">6379/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 420µs</span></td>
+      <td><strong>redis</strong><br>Redis <br><span class="muted">high confidence</span></td>
+      <td>
+        <code>&#43;PONG</code>
+        
+      </td>
+    </tr>
+    
+    </tbody>
+  </table></div>
+  
+</section>
+
+<section class="panel">
+  <header>
+    <h3 class="mono">172.28.0.14</h3>
+    <span class="counts">reachable · 1 open · 8 closed · 0 filtered</span>
+  </header>
+  
+  <div class="scroll"><table class="ports">
+    <colgroup><col style="width: 11%"><col style="width: 17%"><col style="width: 20%"><col></colgroup>
+    <thead><tr><th>Port</th><th>State</th><th>Service</th><th>Details</th></tr></thead>
+    <tbody>
+    
+    <tr>
+      <td class="num mono">3306/tcp</td>
+      <td><span class="state-open">open</span><br><span class="muted mono">syn-ack · 1.53ms</span></td>
+      <td><strong>mysql</strong><br>MySQL 8.4.13<br><span class="muted">high confidence</span></td>
+      <td>
+        <code>8.4.13</code>
+        
+      </td>
+    </tr>
+    
+    </tbody>
+  </table></div>
+  
+</section>
+
+
+
+
+<footer>
+  Generated by NetRecon. Only scan systems you own or have written permission to test.
+  Banners, certificate fields and DNS values were supplied by the scanned hosts and are shown escaped.
+</footer>
+</main>
+</body>
+</html>
