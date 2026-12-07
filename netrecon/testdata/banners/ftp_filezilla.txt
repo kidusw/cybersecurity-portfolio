@@ -1,0 +1,2 @@
+220-FileZilla Server 1.8.2
+220 Please visit https://filezilla-project.org/

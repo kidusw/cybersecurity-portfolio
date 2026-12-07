@@ -1,0 +1,1 @@
+220 mx.lab.test ESMTP Exim 4.97 Mon, 07 Dec 2026 10:00:00 +0000

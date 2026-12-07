@@ -42,6 +42,8 @@ type Config struct {
 	Output      string        // report path; empty or "-" means stdout
 	Format      string        // FormatJSON or FormatHTML
 	All         bool          // report closed and filtered ports too, not just open ones
+	NoService   bool          // skip banner grabbing and service identification
+	NoDNS       bool          // skip DNS record lookups for hostname targets
 }
 
 // Default returns a Config with the default settings and no targets.

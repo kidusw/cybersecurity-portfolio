@@ -5,3 +5,7 @@
 *.gif binary
 *.pcap binary
 *.pcapng binary
+
+# Banner fixtures are raw bytes modelled on real service greetings;
+# CRLF endings and binary packets must reach the tests unchanged.
+netrecon/testdata/banners/** binary

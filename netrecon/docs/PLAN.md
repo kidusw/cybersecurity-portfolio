@@ -62,7 +62,7 @@ Monorepo notes: each tool keeps its own go.mod / pyproject.toml; CI workflows li
 - `PortResult{Target; Port int; State string /* open|closed|filtered */; Latency time.Duration; Service *Service; TLS *TLSInfo}`
 - `Service{Name, Product, Version, Banner, Confidence string}`
 - `TLSInfo{Version, CipherSuite, Subject, Issuer string; SANs []string; NotBefore, NotAfter time.Time; SelfSigned, Expired bool}`
-- `DNSRecord{Type, Value string}`
+- `DNSRecord{Type, Name, Value string}` (Name: the address a PTR was looked up for)
 - `Finding{ID, Title, Severity, Detail, Target string; Port int}`
 - `ScanReport{Tool, Version string; StartedAt, FinishedAt time.Time; Scope []string; Results []PortResult; DNS map[string][]DNSRecord; Findings []Finding}`
 
@@ -88,7 +88,7 @@ type Prober interface {
 
 ## Lab for demos (lab/docker-compose.yml)
 
-An internal-only Docker network (`internal: true`) with nginx (80/443, self-signed cert), openssh-server (22), vsftpd (21), redis (6379) and mysql (3306). Run NetRecon in a container on the same network so the scan never leaves your machine.
+An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80; 443 with a self-signed cert arrives in milestone 5), openssh-server (2222, the linuxserver image's port), vsftpd (21), redis (6379) and mysql (3306). Run NetRecon in a container on the same network so the scan never leaves your machine: `just lab-up`, `just lab-scan` (report in `reports/lab.json`), `just lab-down`.
 
 ## Windows notes
 
@@ -103,8 +103,8 @@ An internal-only Docker network (`internal: true`) with nginx (80/443, self-sign
 - [x] TCP port discovery
 - [x] Concurrent worker pool with rate limit
 - [x] Configurable timeouts and cancellation
-- [ ] DNS resolution
-- [ ] Basic service identification
+- [x] DNS resolution
+- [x] Basic service identification
 - [ ] TLS certificate inspection
 - [ ] JSON and HTML reports
 - [ ] Unit and integration tests (`-race`)

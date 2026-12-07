@@ -6,21 +6,24 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
+	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/config"
+	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/dns"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/orchestrator"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/reporter"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/scanner"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/scope"
+	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/service"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/pkg/models"
 )
 
-func newScanCmd(res scope.Resolver) *cobra.Command {
+func newScanCmd(res dns.Resolver) *cobra.Command {
 	cfg := config.Default()
 
 	cmd := &cobra.Command{
@@ -49,11 +52,13 @@ func newScanCmd(res scope.Resolver) *cobra.Command {
 	f.StringVarP(&cfg.Output, "output", "o", "", `report file ("-" or empty for stdout)`)
 	f.StringVar(&cfg.Format, "format", cfg.Format, `report format: "json" or "html"`)
 	f.BoolVar(&cfg.All, "all", false, "list closed and filtered ports in the report, not just open ones")
+	f.BoolVar(&cfg.NoService, "no-service", false, "skip service detection (no banner grab or probe on open ports)")
+	f.BoolVar(&cfg.NoDNS, "no-dns", false, "skip DNS record lookups (A, AAAA, MX, NS, TXT, PTR) for hostname targets")
 	f.SortFlags = false
 	return cmd
 }
 
-func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout, stderr io.Writer) error {
+func runScan(ctx context.Context, cfg *config.Config, res dns.Resolver, stdout, stderr io.Writer) error {
 	if err := cfg.Validate(); err != nil {
 		return usageError{err}
 	}
@@ -100,6 +105,9 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 		// scans; closed and filtered ports are still counted per host.
 		Keep: func(r models.PortResult) bool { return cfg.All || r.State == models.StateOpen },
 	}
+	if !cfg.NoService {
+		opts.Identifier = service.Identifier{Timeout: cfg.Timeout}
+	}
 	progress := newProgressPrinter(stderr)
 	if progress != nil {
 		opts.Progress = progress.update
@@ -108,10 +116,13 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 	if progress != nil {
 		progress.finish()
 	}
-	report.FinishedAt = time.Now().UTC()
 	report.Interrupted = result.Interrupted
 	report.Hosts = result.Hosts
 	report.Results = result.Ports
+	if !cfg.NoDNS && ctx.Err() == nil {
+		report.DNS = lookupDNS(ctx, res, targets, cfg.Timeout, stderr)
+	}
+	report.FinishedAt = time.Now().UTC()
 
 	printSummary(stderr, report, result)
 	if err := reporter.WriteJSON(out, report); err != nil {
@@ -125,6 +136,43 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 			result.Completed, result.Total, context.Canceled)
 	}
 	return nil
+}
+
+// lookupDNS queries DNS records once for every distinct hostname target. IP
+// and CIDR targets are skipped, and so is localhost, which RFC 6761 keeps out
+// of DNS. Lookup failures are warnings, not errors.
+func lookupDNS(ctx context.Context, res dns.Resolver, targets []models.Target, timeout time.Duration, stderr io.Writer) map[string][]models.DNSRecord {
+	out := map[string][]models.DNSRecord{}
+	for _, t := range targets {
+		if t.Host == "" || t.Host == t.IP.String() || isLocalhost(t.Host) {
+			continue
+		}
+		if _, done := out[t.Host]; done {
+			continue
+		}
+		recs, err := dns.Lookup(ctx, res, t.Host, timeout)
+		var joined interface{ Unwrap() []error }
+		if errors.As(err, &joined) {
+			for _, e := range joined.Unwrap() {
+				_, _ = fmt.Fprintf(stderr, "DNS warning: %v\n", e)
+			}
+		} else if err != nil {
+			_, _ = fmt.Fprintf(stderr, "DNS warning: %v\n", err)
+		}
+		if recs == nil {
+			recs = []models.DNSRecord{}
+		}
+		out[t.Host] = recs
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func isLocalhost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
 func printSummary(w io.Writer, rep models.ScanReport, res orchestrator.Result) {
@@ -141,16 +189,59 @@ func printSummary(w io.Writer, rep models.ScanReport, res orchestrator.Result) {
 	_, _ = fmt.Fprintf(w, "Done in %s: %d of %d host(s) reachable; %d open, %d closed, %d filtered\n",
 		elapsed, reachable, len(res.Hosts), open, closed, filtered)
 
-	openByHost := map[string][]string{}
+	openByHost := map[string][]models.PortResult{}
 	for _, r := range res.Ports {
 		if r.State == models.StateOpen {
 			key := r.IP.String()
-			openByHost[key] = append(openByHost[key], strconv.Itoa(r.Port))
+			openByHost[key] = append(openByHost[key], r)
 		}
 	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, h := range res.Hosts {
-		if ports := openByHost[h.IP.String()]; len(ports) > 0 {
-			_, _ = fmt.Fprintf(w, "  %s  open: %s\n", h.Target, strings.Join(ports, ", "))
+		ports := openByHost[h.IP.String()]
+		if len(ports) == 0 {
+			continue
+		}
+		_, _ = fmt.Fprintf(tw, "  %s\n", h.Target)
+		for _, r := range ports {
+			_, _ = fmt.Fprintf(tw, "    %d/tcp\t%s\n", r.Port, describeService(r.Service))
 		}
 	}
+	_ = tw.Flush()
+
+	hosts := make([]string, 0, len(rep.DNS))
+	for h := range rep.DNS {
+		hosts = append(hosts, h)
+	}
+	slices.Sort(hosts)
+	for _, h := range hosts {
+		recs := rep.DNS[h]
+		if len(recs) == 0 {
+			_, _ = fmt.Fprintf(w, "  DNS %s: no records\n", h)
+			continue
+		}
+		_, _ = fmt.Fprintf(w, "  DNS %s:\n", h)
+		for _, r := range recs {
+			if r.Name != "" {
+				_, _ = fmt.Fprintf(w, "    %-4s %s -> %s\n", r.Type, r.Name, r.Value)
+			} else {
+				_, _ = fmt.Fprintf(w, "    %-4s %s\n", r.Type, r.Value)
+			}
+		}
+	}
+}
+
+// describeService formats a service for the terminal, e.g.
+// "ssh       OpenSSH 9.6p1 (high)". Every field was sanitized by the service
+// package, so nothing here comes raw from the target.
+func describeService(s *models.Service) string {
+	if s == nil {
+		return "open"
+	}
+	parts := []string{s.Name}
+	if prod := strings.TrimSpace(s.Product + " " + s.Version); prod != "" {
+		parts = append(parts, prod)
+	}
+	parts = append(parts, "("+s.Confidence+")")
+	return strings.Join(parts, "\t")
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/dns"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/scope"
 )
 
@@ -31,8 +32,9 @@ func (e usageError) Unwrap() error { return e.err }
 
 // run executes the CLI and returns the process exit code. It takes its
 // dependencies as arguments so tests can drive it without a real terminal or
-// real DNS.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, res scope.Resolver) int {
+// real DNS. res is used both to resolve targets for the scope check and for
+// DNS record lookups.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, res dns.Resolver) int {
 	root := newRootCmd(stdout, stderr, res)
 	root.SetArgs(args)
 	err := root.ExecuteContext(ctx)
@@ -56,7 +58,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, res scope
 	}
 }
 
-func newRootCmd(stdout, stderr io.Writer, res scope.Resolver) *cobra.Command {
+func newRootCmd(stdout, stderr io.Writer, res dns.Resolver) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "netrecon",
 		Short: "Scan an authorized scope for open TCP ports, services and TLS details",

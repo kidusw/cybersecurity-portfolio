@@ -252,3 +252,55 @@ func TestRunLocalhost1To1024(t *testing.T) {
 		t.Errorf("our listener on port %d was not reported open", mine)
 	}
 }
+
+// fakeIdentifier names every port "svc-<port>" and records what it was asked.
+type fakeIdentifier struct {
+	mu    sync.Mutex
+	ports []int
+}
+
+func (f *fakeIdentifier) Identify(_ context.Context, _ models.Target, port int) *models.Service {
+	f.mu.Lock()
+	f.ports = append(f.ports, port)
+	f.mu.Unlock()
+	return &models.Service{Name: "svc-" + strconv.Itoa(port), Confidence: models.ConfidenceHigh}
+}
+
+func TestRunIdentifiesOnlyOpenPorts(t *testing.T) {
+	p := &fakeProber{open: map[int]bool{2: true, 4: true}, closed: map[int]bool{3: true}}
+	id := &fakeIdentifier{}
+	res := Run(context.Background(), p, targets("10.0.0.1"), portRange(1, 5),
+		Options{Concurrency: 3, Rate: 1000, Identifier: id})
+
+	slices.Sort(id.ports)
+	if !slices.Equal(id.ports, []int{2, 4}) {
+		t.Errorf("identified ports %v, want [2 4]", id.ports)
+	}
+	for _, r := range res.Ports {
+		switch {
+		case r.State == models.StateOpen && (r.Service == nil || r.Service.Name != "svc-"+strconv.Itoa(r.Port)):
+			t.Errorf("open port %d has service %+v", r.Port, r.Service)
+		case r.State != models.StateOpen && r.Service != nil:
+			t.Errorf("%s port %d has a service: %+v", r.State, r.Port, r.Service)
+		}
+	}
+}
+
+func TestRunIdentifyCountsAgainstRate(t *testing.T) {
+	p := &fakeProber{open: map[int]bool{1: true, 2: true, 3: true, 4: true, 5: true, 6: true}}
+	start := time.Now()
+	// 6 probes + 6 identifications = 12 limiter waits at 100/s: ~110ms.
+	Run(context.Background(), p, targets("10.0.0.1"), portRange(1, 6),
+		Options{Concurrency: 50, Rate: 100, Identifier: &fakeIdentifier{}})
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Errorf("6 open ports at 100/s took %s; identification dials must share the rate limit", elapsed)
+	}
+}
+
+func TestRunNoIdentifier(t *testing.T) {
+	p := &fakeProber{open: map[int]bool{1: true}}
+	res := Run(context.Background(), p, targets("10.0.0.1"), []int{1}, Options{Concurrency: 1, Rate: 1000})
+	if len(res.Ports) != 1 || res.Ports[0].Service != nil {
+		t.Errorf("results = %+v, want port 1 open with no service", res.Ports)
+	}
+}

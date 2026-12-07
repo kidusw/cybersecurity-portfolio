@@ -1,0 +1,87 @@
+# NetRecon demo lab: five services on an internal-only Docker network.
+#
+#   just lab-up     start the services
+#   just lab-scan   build a Linux binary and scan the lab from a container
+#   just lab-down   stop and remove everything
+#
+# The network is "internal: true", so containers on it cannot reach the
+# internet or your LAN, and nothing is published on the host: the scan never
+# leaves this machine. Image pulls happen through the Docker daemon before
+# the network is used.
+
+name: netrecon-lab
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24 # matches lab/scope.lab.yaml
+
+services:
+  web:
+    image: nginx:1.27-alpine # HTTP on 80 (HTTPS with a self-signed cert arrives with TLS inspection)
+    networks:
+      lab:
+        ipv4_address: 172.28.0.10
+
+  ssh:
+    image: lscr.io/linuxserver/openssh-server:latest # sshd on 2222
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      USER_NAME: lab
+      PASSWORD_ACCESS: "false" # no password logins; nobody needs to log in
+    networks:
+      lab:
+        ipv4_address: 172.28.0.11
+
+  ftp:
+    image: delfer/alpine-ftp-server:latest # vsftpd on 21
+    networks:
+      lab:
+        ipv4_address: 172.28.0.12
+
+  redis:
+    image: redis:7.4-alpine # 6379, no auth
+    networks:
+      lab:
+        ipv4_address: 172.28.0.13
+
+  mysql:
+    image: mysql:8.4 # 3306
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes" # nothing to commit, nothing to leak
+    healthcheck: # mysqladmin ping exits 0 once the server answers, even without a password
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, --silent]
+      interval: 3s
+      retries: 30
+    networks:
+      lab:
+        ipv4_address: 172.28.0.14
+
+  # One-shot scanner, only started by `just lab-scan` (profile "scan"). It
+  # runs the static Linux binary built into ../bin by `just lab-build`.
+  scanner:
+    image: alpine:3.21
+    profiles: [scan]
+    depends_on:
+      web: { condition: service_started }
+      ssh: { condition: service_started }
+      ftp: { condition: service_started }
+      redis: { condition: service_started }
+      mysql: { condition: service_healthy } # MySQL takes a few seconds to start
+    volumes:
+      - ../bin/netrecon-linux:/usr/local/bin/netrecon:ro
+      - ./scope.lab.yaml:/lab/scope.yaml:ro
+      - ../reports:/reports
+    command:
+      - netrecon
+      - scan
+      - --scope-file=/lab/scope.yaml
+      - --targets=172.28.0.10,172.28.0.11,172.28.0.12,172.28.0.13,172.28.0.14
+      - --ports=21,22,80,443,2222,3306,6379,8080
+      - --output=/reports/lab.json
+    networks:
+      lab:
+        ipv4_address: 172.28.0.100

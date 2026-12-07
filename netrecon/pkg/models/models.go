@@ -56,6 +56,13 @@ type HostSummary struct {
 	Filtered  int  `json:"filtered"`
 }
 
+// Confidence levels reported in Service.Confidence.
+const (
+	ConfidenceHigh   = "high"   // a protocol-specific signature matched
+	ConfidenceMedium = "medium" // the protocol matched but the product did not, or only a port hint agreed
+	ConfidenceLow    = "low"    // a guess from the port number alone
+)
+
 // Service describes what was identified listening on an open port.
 type Service struct {
 	Name       string `json:"name"`
@@ -78,9 +85,12 @@ type TLSInfo struct {
 	Expired     bool      `json:"expired"`
 }
 
-// DNSRecord is one DNS answer.
+// DNSRecord is one DNS answer. Name is the name or address that was
+// queried when it differs from the report key: for PTR records it is the IP
+// address that was looked up.
 type DNSRecord struct {
 	Type  string `json:"type"`
+	Name  string `json:"name,omitempty"`
 	Value string `json:"value"`
 }
 

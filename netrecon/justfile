@@ -41,6 +41,22 @@ tidy:
 # Everything CI checks except the race detector
 check: vet lint test
 
+# Build a static Linux binary for the lab scanner container (bin/netrecon-linux)
+lab-build $GOOS="linux" $GOARCH="amd64" $CGO_ENABLED="0":
+    go build -trimpath -ldflags "-X main.version={{version}}" -o bin/netrecon-linux ./cmd/netrecon
+
+# Start the Docker lab (internal network only; needs Docker running)
+lab-up:
+    docker compose -f lab/docker-compose.yml up -d --wait
+
+# Scan the lab from a container on its network; report goes to reports/lab.json
+lab-scan: lab-build lab-up
+    docker compose -f lab/docker-compose.yml run --rm scanner
+
+# Stop the lab and remove its containers and network
+lab-down:
+    docker compose -f lab/docker-compose.yml --profile scan down -v
+
 # Remove build output
 clean:
     go clean

@@ -6,6 +6,10 @@
 //	                     │
 //	                     └─ limiter.Wait(ctx) before every dial
 //
+// When Options.Identifier is set, a worker that finds a port open waits for
+// the limiter once more and then identifies the service on it, so service
+// detection shares the same rate and concurrency limits as the scan.
+//
 // Only the collector touches the result slice and host summaries, so no
 // locks are needed and the race detector stays quiet.
 package orchestrator
@@ -21,6 +25,12 @@ import (
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/pkg/models"
 )
 
+// Identifier names the service on an open port. service.Identifier
+// satisfies it.
+type Identifier interface {
+	Identify(ctx context.Context, t models.Target, port int) *models.Service
+}
+
 // Options controls a run.
 type Options struct {
 	// Concurrency is the number of workers, and so the most connections in
@@ -29,6 +39,9 @@ type Options struct {
 	// Rate is the maximum number of new connections per second across all
 	// workers (default 1).
 	Rate int
+	// Identifier, if set, is asked about every open port. Nil skips service
+	// detection.
+	Identifier Identifier
 	// Keep decides which results are stored in Result.Ports. Every result is
 	// still counted in Result.Hosts. Nil keeps everything. Use it to keep
 	// memory flat on big scans where most ports are closed.
@@ -105,6 +118,12 @@ func Run(ctx context.Context, p scanner.Prober, targets []models.Target, ports [
 				r := p.Probe(ctx, targets[j.target], j.port)
 				if r.Reason == scanner.ReasonCancelled {
 					continue
+				}
+				// The identification dial counts against the rate too. If
+				// the run is cancelled here the port is still reported open,
+				// just without a service.
+				if opts.Identifier != nil && r.State == models.StateOpen && limiter.Wait(ctx) == nil {
+					r.Service = opts.Identifier.Identify(ctx, targets[j.target], j.port)
 				}
 				outcomes <- outcome{target: j.target, result: r}
 			}

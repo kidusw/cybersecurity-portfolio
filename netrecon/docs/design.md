@@ -24,10 +24,10 @@ flags + scope.yaml
  orchestrator.Run
       ├─ jobs chan (target, port)
       ├─ N workers ── rate.Limiter.Wait(ctx) ── scanner.Probe
-      │                                           └─ if open: service.Identify, tlsinspect.Inspect
+      │                 └─ if open: rate.Limiter.Wait(ctx) ── service.Identify (later: tlsinspect.Inspect)
       └─ results chan ──► collector (sorted PortResults, findings)
       ▼
- dns.Lookup (per hostname, once)
+ dns.Lookup (per hostname target, once; skipped for IPs, CIDRs and localhost)
       ▼
  reporter.JSON / reporter.HTML ──► file or stdout
 ```
@@ -36,12 +36,12 @@ flags + scope.yaml
 
 | Package | Responsibility | Depends on |
 |---|---|---|
-| `cmd/netrecon` | Cobra commands, flag wiring, signal handling, exit codes | `config`, `orchestrator`, `reporter` |
+| `cmd/netrecon` | Cobra commands, flag wiring, signal handling, exit codes, terminal summary, DNS lookups after the scan | `config`, `scope`, `orchestrator`, `scanner`, `service`, `dns`, `reporter` |
 | `internal/config` | Defaults, port-list parsing (`22,80`, `1-1024`, `top100`) and validation with upper limits (timeout ≤ 30 s, concurrency ≤ 1000, rate ≤ 1000/s) | stdlib |
 | `internal/scope` | Parse `scope.yaml` (strict keys; IPv4 /8 and IPv6 /32 are the broadest entries allowed); expand target CIDRs (at most 65,536 addresses per run); resolve hostnames; decide in/out of scope | `gopkg.in/yaml.v3`, `pkg/models` |
-| `internal/orchestrator` | Job generation, worker pool, rate limiting, cancellation, progress | `scanner`, `service`, `tlsinspect`, `dns` |
+| `internal/orchestrator` | Job generation, worker pool, rate limiting, cancellation, progress; calls an `Identifier` (interface) on open ports | `scanner`, `pkg/models` |
 | `internal/scanner` | One TCP connect probe; classify open / closed / filtered | `pkg/models` |
-| `internal/service` | Banner grab and signature matching | `pkg/models` |
+| `internal/service` | Banner grab, the two safe probes, signature matching, banner sanitizing | `pkg/models` |
 | `internal/dns` | A, AAAA, MX, TXT, NS and PTR lookups through `net.Resolver` | `pkg/models` |
 | `internal/tlsinspect` | Handshake, certificate fields, chain and hostname verification, findings | `pkg/models` |
 | `internal/reporter` | JSON encoding and single-file HTML with `html/template` | `pkg/models` |
@@ -83,7 +83,30 @@ By default the report lists only open ports; every host still gets open/closed/f
 - Progress (`done/total, open, elapsed`) is redrawn on one line at most four times a second, and only when stderr is an interactive terminal, so piped output and CI logs stay clean.
 
 ### Service identification
-For an open port: set a short read deadline (default 1 s) and read up to 1 KiB of banner. If nothing arrives and the port is a known HTTP port (80, 8080, 8000, 8443…), send `HEAD / HTTP/1.0\r\n\r\n` and read the response. Match against an ordered signature table (regexes for SSH, FTP, SMTP, HTTP `Server:` headers, Redis `-NOAUTH`/`+PONG`, the MySQL handshake). Unknown banners are kept with `Confidence: "low"` and the IANA port name as a guess. Banners are truncated and stripped of control characters before they reach a report.
+The connect probe closes its connection at once, so identification opens one more connection to each open port. That dial waits for the shared rate limiter like any other and runs on the same worker, so `--rate` and `--concurrency` bound it too; `--no-service` turns it off.
+
+1. **Probe, only where the protocol needs one.** Services that speak first (SSH, FTP, SMTP, MySQL) get nothing. On common plain-HTTP ports (80, 81, 591, 3000, 5000, 8000, 8008, 8080, 8081, 8888, 9000) NetRecon sends `HEAD / HTTP/1.0\r\n\r\n`; on 6379 it sends `PING\r\n`. Neither changes state on the server. These two strings are the only bytes NetRecon ever writes to a target, and the integration tests check that a silent service receives nothing. The probe is sent straight away rather than after waiting for a banner, because HTTP and Redis servers never speak first and waiting would cost a full read timeout per port. TLS ports (443, 8443) get no plain-text probe; TLS inspection (milestone 5) handles them.
+2. **Read.** Wait up to 1 s (never more than `--timeout`) for the first bytes, then keep reading for 150 ms more to collect multi-packet greetings, up to 1 KiB in all. Cancellation closes the connection immediately.
+3. **Match** against an ordered signature table (`internal/service/signatures.go`); the first match wins:
+
+| Signature | Recognizes | Product / version from |
+|---|---|---|
+| MySQL | First packet: 3-byte length, sequence 0, then a v10 handshake (`0x0a` + NUL-terminated version) or an error packet (`0xff`, e.g. "Host … is not allowed to connect") | Version string; `5.5.5-10.11.6-MariaDB…` → MariaDB 10.11.6 |
+| SSH | `SSH-<proto>-<software>` at the start (RFC 4253) | `OpenSSH_9.6p1` → OpenSSH 9.6p1 |
+| HTTP | `HTTP/x.y NNN` status line | `Server:` header, `nginx/1.27.3` → nginx 1.27.3 |
+| Redis | `+PONG`, `-NOAUTH`, `-DENIED Redis` | Product only (finding the version would need `INFO`, which NetRecon does not send) |
+| SMTP | `220 … ESMTP`/`SMTP` | Postfix, Exim, Sendmail, OpenSMTPD, Microsoft ESMTP |
+| FTP | `220` greeting naming FTP or a known server | vsftpd, ProFTPD, Pure-FTPd, FileZilla Server, Microsoft FTP |
+| bare `220` | A `220` greeting naming neither | Port decides: 21 → ftp, 25/465/587/2525 → smtp |
+
+Confidence is `high` when a protocol signature matched (and for FTP/SMTP, a known product), `medium` when only the protocol or a port hint matched, and `low` when nothing matched and the name is a guess from the port number (`unknown` for ports without a usual service). Unmatched banners are kept.
+
+Banners and every extracted field come from the target and are untrusted. `service.Sanitize` turns every byte outside printable ASCII (escape sequences, control characters, non-ASCII) into a space, collapses runs of spaces and cuts the result to 256 bytes; product and version fields are cut to 64. A fuzz test (`FuzzMatch`) checks that no input gets a raw byte into a report field.
+
+### DNS lookups
+After the scan, every distinct hostname target gets A, AAAA, MX, NS and TXT queries (in parallel) and PTR queries for up to 8 of the addresses found, each bounded by `--timeout`, through `net.Resolver` (the system's resolver; the scanned hosts are never queried directly). IP and CIDR targets are skipped, as is `localhost` (RFC 6761 keeps it out of DNS). "No such name" or "no records" is an answer, not an error; other failures (timeouts, SERVFAIL) are printed as warnings and the answers that did arrive are kept. Record values are stripped of control characters and capped at 512 bytes, since the zone owner controls them. `--no-dns` turns lookups off. Results go into `ScanReport.DNS`, keyed by hostname; a PTR record carries the address it was looked up for in `name`.
+
+The resolver is an interface (`dns.Resolver`, the subset of `*net.Resolver` used), and `main` passes `net.DefaultResolver` for both the scope check and these lookups, so tests use fakes and never touch real DNS.
 
 ### TLS inspection
 Handshake with `InsecureSkipVerify: true` so that broken certificates can still be inspected, then verify the chain and hostname separately with `x509.Certificate.Verify` and `VerifyHostname`. Verification failures become findings, not errors. Findings in v1.0: expired or not-yet-valid certificate, self-signed certificate, untrusted chain, hostname mismatch, TLS 1.0 or 1.1 negotiated.
@@ -116,14 +139,17 @@ Per-port network errors are not failures; they decide the port state.
 
 ## Testing strategy
 
-- **Unit tests** (table-driven): port list parsing, CIDR expansion, scope decisions, error-to-state classification, banner signatures against fixtures in `testdata/`, finding rules.
-- **Integration tests** without external network: `net.Listen` on `127.0.0.1:0` for an open port; a port opened and then closed for `closed`; `httptest` and in-test TLS servers using certificates generated with `crypto/x509` (expired, self-signed, wrong host).
+- **Unit tests** (table-driven): port list parsing, CIDR expansion, scope decisions, error-to-state classification, banner signatures against fixtures in `testdata/banners/` (generated by `testdata/gen_banners.py`, stored as binary so CRLF endings survive git), DNS answers from a fake resolver, finding rules.
+- **Fuzzing**: `FuzzMatch` runs its seed corpus in every `go test`; `go test -fuzz FuzzMatch ./internal/service` searches further.
+- **Integration tests** without external network: `net.Listen` on `127.0.0.1:0` for an open port; a port opened and then closed for `closed`; fake SSH, FTP, SMTP, HTTP, Redis and MySQL servers on loopback that speak each protocol's greeting or answer its probe, and record what the client sent; in-test TLS servers using certificates generated with `crypto/x509` (expired, self-signed, wrong host).
 - **Race detector**: CI runs `go test -race ./...` on Ubuntu and Windows.
-- **Lab tests** (manual, milestone 4 onward): the Docker Compose lab on an internal network.
+- **Lab tests** (manual, milestone 4 onward): `lab/docker-compose.yml` runs nginx, openssh-server (port 2222), vsftpd, Redis and MySQL on an `internal: true` network (172.28.0.0/24, allowed by `lab/scope.lab.yaml`). `just lab-scan` cross-compiles a static Linux binary and runs it from a container on the same network, writing `reports/lab.json`.
 
 ## Limitations (to be documented in the README)
 
 - Connect scans complete handshakes and are visible in target logs.
 - Firewalls that drop packets make closed ports look `filtered`; heavy rate limits on the target can do the same.
-- Service identification is banner-based and can be fooled by a service that lies about itself.
+- Service identification is banner-based and can be fooled by a service that lies about itself. It opens a second connection to every open port, which also shows up in target logs.
+- Banners keep printable ASCII only; non-ASCII text in a greeting becomes spaces.
+- Services that wait for the client on ports without a probe (for example PostgreSQL, RDP, SMB) are reported by port-number guess with low confidence.
 - IPv6 CIDR expansion is capped to keep target lists reasonable.
