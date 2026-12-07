@@ -40,9 +40,20 @@ type PortResult struct {
 	Target
 	Port    int           `json:"port"`
 	State   string        `json:"state"`
+	Reason  string        `json:"reason"`
 	Latency time.Duration `json:"latency_ns"`
 	Service *Service      `json:"service,omitempty"`
 	TLS     *TLSInfo      `json:"tls,omitempty"`
+}
+
+// HostSummary says whether a target answered at all. A host is reachable if
+// any probed port was open or closed: both mean something replied.
+type HostSummary struct {
+	Target
+	Reachable bool `json:"reachable"`
+	Open      int  `json:"open"`
+	Closed    int  `json:"closed"`
+	Filtered  int  `json:"filtered"`
 }
 
 // Service describes what was identified listening on an open port.
@@ -92,6 +103,8 @@ type ScanReport struct {
 	FinishedAt    time.Time              `json:"finished_at"`
 	Interrupted   bool                   `json:"interrupted,omitempty"`
 	Scope         []string               `json:"scope"`
+	Ports         string                 `json:"ports"`
+	Hosts         []HostSummary          `json:"hosts"`
 	Results       []PortResult           `json:"results"`
 	DNS           map[string][]DNSRecord `json:"dns,omitempty"`
 	Findings      []Finding              `json:"findings"`

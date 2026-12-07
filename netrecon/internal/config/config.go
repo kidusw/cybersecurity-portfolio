@@ -41,6 +41,7 @@ type Config struct {
 	ScopeFile   string        // path to scope.yaml
 	Output      string        // report path; empty or "-" means stdout
 	Format      string        // FormatJSON or FormatHTML
+	All         bool          // report closed and filtered ports too, not just open ones
 }
 
 // Default returns a Config with the default settings and no targets.

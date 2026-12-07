@@ -56,13 +56,20 @@ A full connect through `net.Dialer.DialContext` needs no admin rights, no Npcap 
 
 ### Port state classification
 
-| Dial result | State |
-|---|---|
-| Connection established | `open` |
-| Connection refused (RST) — `syscall.ECONNREFUSED`, or `WSAECONNREFUSED` on Windows | `closed` |
-| Timeout, or host/network unreachable | `filtered` |
+| Dial result | State | Reason |
+|---|---|---|
+| Connection established | `open` | `syn-ack` |
+| Connection refused (RST): `ECONNREFUSED`, or `WSAECONNREFUSED` (10061) on Windows | `closed` | `conn-refused` |
+| No answer before `--timeout` | `filtered` | `no-response` |
+| ICMP host or network unreachable | `filtered` | `host-unreachable`, `net-unreachable` |
+| This machine's firewall or policy refused the connect: `EACCES`/`EPERM`, or `WSAEACCES` (10013) on Windows | `filtered` | `blocked-locally` |
+| Anything else | `filtered` | `error` |
 
-A host is "reachable" if any port answered with `open` or `closed`. On Windows, a local firewall that silently drops packets makes closed ports look `filtered`; this is documented as a limitation rather than worked around.
+The Winsock codes are matched explicitly because Go's `syscall.ECONNREFUSED` and friends are placeholder values on Windows that never match what `connectex` returns (`internal/scanner/errno_windows.go`).
+
+A host is "reachable" if any port answered with `open` or `closed`. On Windows, a local firewall that silently drops packets makes closed ports look `filtered`; this is documented as a limitation rather than worked around. Example seen during development: on a Windows 11 PC, connecting to `127.0.0.1:137` (NetBIOS) fails with `WSAEACCES` rather than a RST, so it reports `filtered (blocked-locally)`.
+
+By default the report lists only open ports; every host still gets open/closed/filtered counts. `--all` lists closed and filtered ports too. `latency_ns` is the time to complete (or fail) the handshake; on Windows the clock can round sub-millisecond loopback connects down to 0.
 
 ### Scope enforcement happens before any network I/O
 `scope.Check` runs after flag parsing and before the orchestrator starts. Hostnames are resolved once, and the resolved IPs (not just the names) must fall inside the allowed CIDRs or match an allowed host. This stops a hostname that points outside the scope from sneaking in. There is no flag to bypass the scope file.
