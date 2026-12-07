@@ -3,13 +3,16 @@
 
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
+# Version from the nearest netrecon/vX.Y.Z tag, e.g. "v0.1.0" or "v0.1.0-3-gabc1234-dirty".
+version := replace(`git describe --tags --match "netrecon/v*" --always --dirty`, "netrecon/", "")
+
 # List available recipes
 default:
     @just --list
 
 # Build the binary into bin/ (bin/netrecon.exe on Windows)
 build:
-    go build -trimpath -o bin/ ./cmd/netrecon
+    go build -trimpath -ldflags "-X main.version={{version}}" -o bin/ ./cmd/netrecon
 
 # Run unit and integration tests
 test:

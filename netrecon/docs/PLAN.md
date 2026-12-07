@@ -98,11 +98,11 @@ An internal-only Docker network (`internal: true`) with nginx (80/443, self-sign
 
 ## v1.0 checklist
 
-- [ ] Cobra CLI
-- [ ] Scope file enforcement
-- [ ] TCP port discovery
-- [ ] Concurrent worker pool with rate limit
-- [ ] Configurable timeouts and cancellation
+- [x] Cobra CLI
+- [x] Scope file enforcement
+- [x] TCP port discovery
+- [x] Concurrent worker pool with rate limit
+- [x] Configurable timeouts and cancellation
 - [ ] DNS resolution
 - [ ] Basic service identification
 - [ ] TLS certificate inspection

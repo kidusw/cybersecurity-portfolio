@@ -1,13 +1,21 @@
-// Package orchestrator turns targets and ports into probes, paces them,
-// handles cancellation and collects the results.
+// Package orchestrator turns targets and ports into probe jobs, runs them on
+// a fixed pool of workers behind a shared rate limiter, handles cancellation
+// and collects the results.
 //
-// Milestone 2 runs probes one at a time; milestone 3 replaces the loop with a
-// worker pool and a token-bucket rate limiter without changing Run's contract.
+//	producer ──jobs──► N workers ──results──► collector (this goroutine)
+//	                     │
+//	                     └─ limiter.Wait(ctx) before every dial
+//
+// Only the collector touches the result slice and host summaries, so no
+// locks are needed and the race detector stays quiet.
 package orchestrator
 
 import (
 	"context"
-	"time"
+	"slices"
+	"sync"
+
+	"golang.org/x/time/rate"
 
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/internal/scanner"
 	"github.com/kidusw/cybersecurity-portfolio/netrecon/pkg/models"
@@ -15,103 +23,133 @@ import (
 
 // Options controls a run.
 type Options struct {
-	// Rate is the maximum number of new connections per second (> 0).
+	// Concurrency is the number of workers, and so the most connections in
+	// flight at once (default 1).
+	Concurrency int
+	// Rate is the maximum number of new connections per second across all
+	// workers (default 1).
 	Rate int
-	// Progress, if set, is called after every completed probe.
-	Progress func(done, total int)
+	// Keep decides which results are stored in Result.Ports. Every result is
+	// still counted in Result.Hosts. Nil keeps everything. Use it to keep
+	// memory flat on big scans where most ports are closed.
+	Keep func(models.PortResult) bool
+	// Progress, if set, is called from the collecting goroutine after every
+	// completed probe. It must be quick.
+	Progress func(p Progress)
+}
+
+// Progress is a snapshot passed to Options.Progress.
+type Progress struct {
+	Done, Total, Open int
 }
 
 // Result is everything a run produced.
 type Result struct {
-	Ports       []models.PortResult  // every completed probe, in scan order
+	Ports       []models.PortResult  // kept results, sorted by target order then port
 	Hosts       []models.HostSummary // one per target, in target order
+	Completed   int                  // probes that finished (kept or not)
+	Total       int                  // probes planned
 	Interrupted bool                 // ctx was cancelled before every probe ran
 }
 
+type job struct {
+	target int // index into targets
+	port   int
+}
+
+type outcome struct {
+	target int
+	result models.PortResult
+}
+
 // Run probes every port on every target. When ctx is cancelled it stops
-// starting new probes, drops the probe that was cut short, and returns what
-// it has with Interrupted set.
+// handing out jobs, drops probes that were cut short, waits for every worker
+// to exit, and returns what it has with Interrupted set.
 func Run(ctx context.Context, p scanner.Prober, targets []models.Target, ports []int, opts Options) Result {
-	total := len(targets) * len(ports)
-	res := Result{Ports: make([]models.PortResult, 0, total)}
+	workers := max(opts.Concurrency, 1)
+	limiter := rate.NewLimiter(rate.Limit(max(opts.Rate, 1)), 1)
 
-	interval := time.Second / time.Duration(max(opts.Rate, 1))
-	next := time.Now()
-	done := 0
-
-scan:
-	for _, t := range targets {
-		for _, port := range ports {
-			if !waitUntil(ctx, next) {
-				break scan
-			}
-			next = next.Add(interval)
-			if now := time.Now(); next.Before(now) {
-				// Don't let a slow probe build up a burst of catch-up probes.
-				next = now
-			}
-
-			r := p.Probe(ctx, t, port)
-			if r.Reason == scanner.ReasonCancelled || ctx.Err() != nil {
-				break scan
-			}
-			res.Ports = append(res.Ports, r)
-			done++
-			if opts.Progress != nil {
-				opts.Progress(done, total)
-			}
-		}
+	res := Result{
+		Total: len(targets) * len(ports),
+		Hosts: make([]models.HostSummary, len(targets)),
 	}
-
-	res.Interrupted = done < total
-	res.Hosts = Summarize(targets, res.Ports)
-	return res
-}
-
-// waitUntil sleeps until t or until ctx is done, and reports whether the
-// caller should continue.
-func waitUntil(ctx context.Context, t time.Time) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	d := time.Until(t)
-	if d <= 0 {
-		return true
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
-}
-
-// Summarize counts states per target. A target is reachable if any of its
-// ports was open or closed, since either means the host replied.
-func Summarize(targets []models.Target, results []models.PortResult) []models.HostSummary {
-	index := make(map[string]int, len(targets))
-	hosts := make([]models.HostSummary, len(targets))
 	for i, t := range targets {
-		hosts[i] = models.HostSummary{Target: t}
-		index[t.IP.String()] = i
+		res.Hosts[i] = models.HostSummary{Target: t}
 	}
-	for _, r := range results {
-		i, ok := index[r.IP.String()]
-		if !ok {
-			continue
+
+	jobs := make(chan job)
+	outcomes := make(chan outcome, workers)
+
+	// Producer: stops early if ctx is cancelled.
+	go func() {
+		defer close(jobs)
+		for ti := range targets {
+			for _, port := range ports {
+				select {
+				case jobs <- job{target: ti, port: port}:
+				case <-ctx.Done():
+					return
+				}
+			}
 		}
-		h := &hosts[i]
-		switch r.State {
+	}()
+
+	// Workers.
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for j := range jobs {
+				if err := limiter.Wait(ctx); err != nil {
+					continue // cancelled: drain remaining jobs without probing
+				}
+				r := p.Probe(ctx, targets[j.target], j.port)
+				if r.Reason == scanner.ReasonCancelled {
+					continue
+				}
+				outcomes <- outcome{target: j.target, result: r}
+			}
+		})
+	}
+	go func() {
+		wg.Wait()
+		close(outcomes)
+	}()
+
+	// Collector.
+	var kept []outcome
+	open := 0
+	for o := range outcomes {
+		h := &res.Hosts[o.target]
+		switch o.result.State {
 		case models.StateOpen:
 			h.Open++
+			open++
 		case models.StateClosed:
 			h.Closed++
 		default:
 			h.Filtered++
 		}
 		h.Reachable = h.Open+h.Closed > 0
+		res.Completed++
+		if opts.Keep == nil || opts.Keep(o.result) {
+			kept = append(kept, o)
+		}
+		if opts.Progress != nil {
+			opts.Progress(Progress{Done: res.Completed, Total: res.Total, Open: open})
+		}
 	}
-	return hosts
+
+	// Workers finish in any order; sort for a stable, readable report.
+	slices.SortFunc(kept, func(a, b outcome) int {
+		if a.target != b.target {
+			return a.target - b.target
+		}
+		return a.result.Port - b.result.Port
+	})
+	res.Ports = make([]models.PortResult, len(kept))
+	for i, o := range kept {
+		res.Ports[i] = o.result
+	}
+	res.Interrupted = res.Completed < res.Total
+	return res
 }

@@ -75,10 +75,12 @@ By default the report lists only open ports; every host still gets open/closed/f
 `scope.Check` runs after flag parsing and before the orchestrator starts. Hostnames are resolved once, and the resolved IPs (not just the names) must fall inside the allowed CIDRs or match an allowed host. This stops a hostname that points outside the scope from sneaking in. There is no flag to bypass the scope file.
 
 ### Concurrency model
-- A fixed pool of `--concurrency` workers (default 100) reads from a buffered jobs channel.
+- A producer goroutine feeds (target, port) jobs into an unbuffered jobs channel; a fixed pool of `--concurrency` workers (default 100) reads from it, so at most that many connections are ever in flight.
 - A shared `golang.org/x/time/rate` limiter (default 50/s, burst 1) is awaited before each dial, so the rate holds however many workers there are.
 - Every blocking call takes the run's `context.Context`. Ctrl-C (`signal.NotifyContext`) cancels it: workers stop taking jobs, in-flight dials return, and partial results are still written with the report marked as interrupted.
 - Results go through one results channel to a single collector goroutine, so no result slice is shared between goroutines.
+- The collector counts every result per host but stores only the ones the caller keeps (open ports, or everything with `--all`), so memory stays flat on large scans where most ports are closed. Kept results are sorted by target order and port, because workers finish in any order.
+- Progress (`done/total, open, elapsed`) is redrawn on one line at most four times a second, and only when stderr is an interactive terminal, so piped output and CI logs stay clean.
 
 ### Service identification
 For an open port: set a short read deadline (default 1 s) and read up to 1 KiB of banner. If nothing arrives and the port is a known HTTP port (80, 8080, 8000, 8443…), send `HEAD / HTTP/1.0\r\n\r\n` and read the response. Match against an ordered signature table (regexes for SSH, FTP, SMTP, HTTP `Server:` headers, Redis `-NOAUTH`/`+PONG`, the MySQL handshake). Unknown banners are kept with `Confidence: "low"` and the IANA port name as a guess. Banners are truncated and stripped of control characters before they reach a report.

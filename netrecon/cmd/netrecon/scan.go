@@ -82,8 +82,8 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 
 	total := len(targets) * len(cfg.Ports)
 	estimate := time.Duration(total) * time.Second / time.Duration(cfg.Rate)
-	_, _ = fmt.Fprintf(stderr, "Scanning %d host(s) x %d port(s) = %d probes at up to %d/s (at least %s)...\n",
-		len(targets), len(cfg.Ports), total, cfg.Rate, estimate.Round(time.Second))
+	_, _ = fmt.Fprintf(stderr, "Scanning %d host(s) x %d port(s) = %d probes, %d at a time, at up to %d/s (at least %s)...\n",
+		len(targets), len(cfg.Ports), total, cfg.Concurrency, cfg.Rate, estimate.Round(time.Second))
 
 	report := models.ScanReport{
 		SchemaVersion: models.SchemaVersion,
@@ -93,15 +93,25 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 		Scope:         sc.Entries(),
 		Ports:         cfg.PortSpec,
 	}
-	result := orchestrator.Run(ctx, scanner.TCPProber{Timeout: cfg.Timeout}, targets, cfg.Ports, orchestrator.Options{Rate: cfg.Rate})
+	opts := orchestrator.Options{
+		Concurrency: cfg.Concurrency,
+		Rate:        cfg.Rate,
+		// Keep only open ports unless --all, so memory stays flat on big
+		// scans; closed and filtered ports are still counted per host.
+		Keep: func(r models.PortResult) bool { return cfg.All || r.State == models.StateOpen },
+	}
+	progress := newProgressPrinter(stderr)
+	if progress != nil {
+		opts.Progress = progress.update
+	}
+	result := orchestrator.Run(ctx, scanner.TCPProber{Timeout: cfg.Timeout}, targets, cfg.Ports, opts)
+	if progress != nil {
+		progress.finish()
+	}
 	report.FinishedAt = time.Now().UTC()
 	report.Interrupted = result.Interrupted
 	report.Hosts = result.Hosts
-	for _, r := range result.Ports {
-		if cfg.All || r.State == models.StateOpen {
-			report.Results = append(report.Results, r)
-		}
-	}
+	report.Results = result.Ports
 
 	printSummary(stderr, report, result)
 	if err := reporter.WriteJSON(out, report); err != nil {
@@ -112,7 +122,7 @@ func runScan(ctx context.Context, cfg *config.Config, res scope.Resolver, stdout
 	}
 	if result.Interrupted {
 		return fmt.Errorf("scan interrupted after %d of %d probes; partial report written: %w",
-			len(result.Ports), total, context.Canceled)
+			result.Completed, result.Total, context.Canceled)
 	}
 	return nil
 }
