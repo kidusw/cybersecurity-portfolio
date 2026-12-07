@@ -37,8 +37,8 @@ flags + scope.yaml
 | Package | Responsibility | Depends on |
 |---|---|---|
 | `cmd/netrecon` | Cobra commands, flag wiring, signal handling, exit codes | `config`, `orchestrator`, `reporter` |
-| `internal/config` | Merge flags and YAML; validate ranges (ports 1–65535, concurrency ≥ 1, rate > 0, timeout > 0) | `scope` |
-| `internal/scope` | Parse `scope.yaml`; expand CIDRs; resolve hostnames; decide in/out of scope | stdlib |
+| `internal/config` | Defaults, port-list parsing (`22,80`, `1-1024`, `top100`) and validation with upper limits (timeout ≤ 30 s, concurrency ≤ 1000, rate ≤ 1000/s) | stdlib |
+| `internal/scope` | Parse `scope.yaml` (strict keys; IPv4 /8 and IPv6 /32 are the broadest entries allowed); expand target CIDRs (at most 65,536 addresses per run); resolve hostnames; decide in/out of scope | `gopkg.in/yaml.v3`, `pkg/models` |
 | `internal/orchestrator` | Job generation, worker pool, rate limiting, cancellation, progress | `scanner`, `service`, `tlsinspect`, `dns` |
 | `internal/scanner` | One TCP connect probe; classify open / closed / filtered | `pkg/models` |
 | `internal/service` | Banner grab and signature matching | `pkg/models` |
@@ -99,7 +99,7 @@ Everything else (networking, DNS, TLS, templates, tests) uses the standard libra
 |---|---|
 | 0 | Scan completed |
 | 1 | Runtime error (cannot write report, etc.) |
-| 2 | Invalid flags or config |
+| 2 | Invalid flags, config or scope file |
 | 3 | Target outside scope |
 | 130 | Interrupted by Ctrl-C (partial report written) |
 

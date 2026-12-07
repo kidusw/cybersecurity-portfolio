@@ -1,0 +1,19 @@
+# NetRecon scope file.
+#
+# Every scan needs one. NetRecon refuses to run if any target (or any address a
+# target hostname resolves to) is outside this allow list. Copy this file to
+# scope.yaml (which git ignores), then list only systems you own or have
+# written permission to test.
+#
+# Entries can be:
+#   - a single IP:        192.168.56.10
+#   - a CIDR network:     172.28.0.0/24   (IPv4 /8 or narrower, IPv6 /32 or narrower)
+#   - a hostname:         scanme.nmap.org (its current addresses are allowed)
+
+name: local docker lab
+
+allow:
+  - 127.0.0.1
+  - "::1"
+  - 172.28.0.0/24      # lab/docker-compose.yml network
+  - scanme.nmap.org    # Nmap's public test host: light scans only
