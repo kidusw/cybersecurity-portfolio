@@ -1,0 +1,7 @@
+# Keep LF endings in the repo and in checkouts so gofmt and shell scripts
+# behave the same on Windows and Linux.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.pcap binary
+*.pcapng binary

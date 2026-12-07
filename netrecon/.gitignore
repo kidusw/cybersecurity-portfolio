@@ -1,0 +1,13 @@
+# Build output
+/bin/
+/dist/
+*.exe
+
+# Test and coverage output
+*.test
+*.out
+coverage.*
+
+# Scan output and local scope files (may name real hosts)
+/reports/
+scope.yaml
