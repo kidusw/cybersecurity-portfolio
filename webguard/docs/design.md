@@ -84,11 +84,11 @@ IDs are stable: they appear in JSON, may be used in CI allow-lists, and are neve
 | WG-REFERRER-POLICY | low | missing or `no-referrer-when-downgrade`; medium for `unsafe-url` | 3.4.5 | A02 |
 | WG-PERMISSIONS-POLICY | info | no Permissions-Policy (no ASVS requirement; best practice) | — | A02 |
 | WG-COOKIE-NO-SECURE | medium | cookie set over HTTPS without `Secure` | 3.3.1 | A04 |
-| WG-COOKIE-NO-HTTPONLY | medium | session-like cookie without `HttpOnly` | 3.3.4 | A02 |
+| WG-COOKIE-NO-HTTPONLY | medium | session-like cookie (name matches sess, sid, auth, token, jwt, login, remember, identity; not csrf/xsrf) without `HttpOnly` | 3.3.4 | A02 |
 | WG-COOKIE-NO-SAMESITE | low | no `SameSite`, or `SameSite=None` without `Secure` (medium) | 3.3.2 | A01 |
 | WG-COOKIE-NO-PREFIX | info | session-like cookie without `__Host-`/`__Secure-` prefix | 3.3.3 | A02 |
-| WG-NO-HTTPS-REDIRECT | high | `http://` version serves content instead of redirecting to HTTPS | 12.2.1 | A04 |
-| WG-NO-HTTPS | critical | site only reachable over plain HTTP | 12.2.1 | A04 |
+| WG-NO-HTTPS-REDIRECT | high | `http://` version serves content instead of redirecting to HTTPS (a redirect to any `https://` URL counts, even an out-of-scope one) | 12.2.1 | A04 |
+| WG-NO-HTTPS | critical | plain-HTTP target that does not redirect, and no TLS handshake on port 443 of the same host | 12.2.1 | A04 |
 | WG-TLS-EXPIRED | critical | certificate past `notAfter` | 12.2.2 | A04 |
 | WG-TLS-NOT-YET-VALID | high | before `notBefore` | 12.2.2 | A04 |
 | WG-TLS-EXPIRING-SOON | low | expires in < 30 days | 12.2.2 | A04 |
@@ -140,11 +140,17 @@ Many sites answer every path with `200` and an HTML shell. Exposure checks there
 
 ### Secrets never reach a report
 
-If `/.env` is exposed, evidence lists key names only (`DB_PASSWORD=****`). Body excerpts are capped at 256 characters, control characters stripped, and HTML-escaped by Jinja2 autoescape in the HTML report. The HTML report carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` as a meta tag and contains no JavaScript, since it embeds text chosen by the scanned site.
+Cookie values are replaced by `***` everywhere a report could show them: in cookie finding evidence and in the recorded `Set-Cookie` response headers (masked when the report is serialized; checks still see the real header in memory). If `/.env` is exposed, evidence lists key names only (`DB_PASSWORD=****`). Body excerpts are capped at 256 characters, control characters stripped, and HTML-escaped by Jinja2 autoescape in the HTML report. The HTML report carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` as a meta tag and contains no JavaScript, since it embeds text chosen by the scanned site.
 
 ### TLS inspected separately from HTTP
 
 httpx verifies certificates and refuses bad ones, which would hide exactly what we want to report. All HTTP requests therefore use `verify=False` (nothing secret is ever sent), and trust is judged only by `tlsprobe`, which connects with verification off to record what is served, then verifies separately (chain against the system store, then hostname), mirroring NetRecon's approach. A site with a broken certificate still gets its headers checked, and the certificate problem is reported as its own finding.
+
+The probe makes four handshakes, paced like HTTP requests: (1) inspect, with verification off and every protocol and cipher allowed (`ALL:@SECLEVEL=0`), recording version, cipher and the leaf certificate; (2) verify the chain against the system trust store, with the hostname checked separately against the SANs (RFC 6125: exact names, one left-most wildcard label, IP SANs for IP targets, Common Name ignored as browsers do); (3) and (4) one handshake pinned to TLS 1.0 and one to TLS 1.1. A legacy result is `accepted`, `refused`, or `not tested` when the local OpenSSL cannot offer that version or the network gave no answer, so WebGuard never guesses.
+
+Python's `ssl` cannot verify at a chosen time, so an expired certificate also fails verification. The TLS checks report that as WG-TLS-EXPIRED only, not also as untrusted; a self-signed certificate is reported as WG-TLS-SELF-SIGNED instead of WG-TLS-UNTRUSTED.
+
+Which endpoint is probed: the HTTPS page the fetch ended on; else the HTTPS target; else, for a plain-HTTP site, port 443 of the same host (that is how WG-NO-HTTPS is decided). For an `https://` target on port 443 the `http://` twin is fetched too, to check that plain HTTP redirects; on other ports the matching HTTP port is unknown, so the report says "not tested".
 
 ### Scoring
 

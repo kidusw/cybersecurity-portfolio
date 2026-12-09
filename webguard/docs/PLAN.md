@@ -100,9 +100,9 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 - [x] Scope file enforcement (target and every redirect hop)
 - [x] HTTP client with redirect chain, budget, delay and body cap
 - [x] Security header analysis (HSTS, CSP, XCTO, framing, Referrer-Policy, Permissions-Policy)
-- [ ] Cookie flag analysis
-- [ ] TLS certificate and protocol checks
-- [ ] HTTP→HTTPS redirect check
+- [x] Cookie flag analysis
+- [x] TLS certificate and protocol checks
+- [x] HTTP→HTTPS redirect check
 - [ ] Information disclosure and exposed-file checks
 - [ ] 0–100 score and A–F grade
 - [ ] nginx and Apache remediation snippets

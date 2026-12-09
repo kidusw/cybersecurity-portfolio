@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from webguard.checks import headers
+from webguard.checks import cookies, headers, tls, transport
 from webguard.models import Finding, Observation
 
-CHECKS: tuple[Callable[[Observation], list[Finding]], ...] = (headers.check,)
+CHECKS: tuple[Callable[[Observation], list[Finding]], ...] = (
+    headers.check,
+    cookies.check,
+    transport.check,
+    tls.check,
+)
 
 
 def run_all(obs: Observation) -> list[Finding]:

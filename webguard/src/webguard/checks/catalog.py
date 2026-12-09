@@ -204,6 +204,143 @@ _SPECS = (
         "it limits what injected or third-party code can do.",
         (top10("A02"),),
     ),
+    # --- cookies --------------------------------------------------------------
+    Spec(
+        "WG-COOKIE-NO-SECURE",
+        "Cookie sent over HTTPS without the Secure flag",
+        Severity.MEDIUM,
+        "cookies",
+        "Add the Secure attribute to every cookie set by an HTTPS site, so the browser "
+        "never sends it over plain HTTP where it can be read or changed in transit.",
+        (asvs("3.3.1"), top10("A04")),
+    ),
+    Spec(
+        "WG-COOKIE-NO-HTTPONLY",
+        "Session-like cookie readable by JavaScript (no HttpOnly)",
+        Severity.MEDIUM,
+        "cookies",
+        "Add HttpOnly to session and authentication cookies so injected scripts cannot "
+        "read and steal them.",
+        (asvs("3.3.4"), top10("A02")),
+    ),
+    Spec(
+        "WG-COOKIE-NO-SAMESITE",
+        "Cookie without a SameSite attribute",
+        Severity.LOW,
+        "cookies",
+        "Set SameSite=Lax (or Strict) on cookies, so they are not sent with cross-site "
+        "requests that could trigger actions on the user's behalf (CSRF). SameSite=None "
+        "is only valid together with Secure.",
+        (asvs("3.3.2"), top10("A01")),
+    ),
+    Spec(
+        "WG-COOKIE-NO-PREFIX",
+        "Session-like cookie without a __Host- or __Secure- prefix",
+        Severity.INFO,
+        "cookies",
+        "Name session cookies __Host-<name> (with Secure, Path=/ and no Domain), so "
+        "browsers refuse to let a subdomain or plain-HTTP page overwrite them.",
+        (asvs("3.3.3"), top10("A02")),
+    ),
+    # --- transport -----------------------------------------------------------
+    Spec(
+        "WG-NO-HTTPS",
+        "Site is not available over HTTPS",
+        Severity.CRITICAL,
+        "transport",
+        "Serve the site over HTTPS with a certificate from a trusted CA (e.g. Let's "
+        "Encrypt), then redirect all HTTP requests to HTTPS and enable HSTS.",
+        (asvs("12.2.1"), top10("A04")),
+    ),
+    Spec(
+        "WG-NO-HTTPS-REDIRECT",
+        "Plain HTTP is served instead of redirecting to HTTPS",
+        Severity.HIGH,
+        "transport",
+        "Answer every http:// request with a 301 redirect to the same https:// URL, and "
+        "send HSTS on HTTPS so browsers stop using HTTP at all.",
+        (asvs("12.2.1"), top10("A04")),
+    ),
+    # --- TLS -------------------------------------------------------------------
+    Spec(
+        "WG-TLS-EXPIRED",
+        "TLS certificate has expired",
+        Severity.CRITICAL,
+        "tls",
+        "Renew the certificate now and automate renewal (e.g. ACME / certbot) so it "
+        "cannot lapse again.",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-NOT-YET-VALID",
+        "TLS certificate is not valid yet",
+        Severity.HIGH,
+        "tls",
+        "Check the server clock and the certificate's notBefore date; reissue the "
+        "certificate if it was dated in the future.",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-EXPIRING-SOON",
+        "TLS certificate expires within 30 days",
+        Severity.LOW,
+        "tls",
+        "Renew the certificate before it expires, and automate renewal.",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-HOSTNAME-MISMATCH",
+        "TLS certificate does not cover this hostname",
+        Severity.HIGH,
+        "tls",
+        "Issue a certificate whose Subject Alternative Names include this hostname "
+        "(browsers ignore the Common Name).",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-UNTRUSTED",
+        "TLS certificate chain is not trusted",
+        Severity.HIGH,
+        "tls",
+        "Use a certificate from a publicly trusted CA and configure the server to send "
+        "the full chain (leaf plus intermediates).",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-SELF-SIGNED",
+        "TLS certificate is self-signed",
+        Severity.HIGH,
+        "tls",
+        "Replace the self-signed certificate with one from a publicly trusted CA "
+        "(e.g. Let's Encrypt). Self-signed certificates teach users to click through "
+        "warnings.",
+        (asvs("12.2.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-LEGACY-PROTOCOL",
+        "Server accepts TLS 1.0 or TLS 1.1",
+        Severity.MEDIUM,
+        "tls",
+        "Disable TLS 1.0 and 1.1 and allow only TLS 1.2 and 1.3.",
+        (asvs("12.1.1"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-WEAK-KEY",
+        "TLS certificate key is too small",
+        Severity.MEDIUM,
+        "tls",
+        "Reissue the certificate with an RSA key of at least 2048 bits or an ECDSA "
+        "P-256 (or larger) key.",
+        (asvs("12.1.2"), top10("A04")),
+    ),
+    Spec(
+        "WG-TLS-WEAK-SIGNATURE",
+        "TLS certificate signed with SHA-1 or MD5",
+        Severity.MEDIUM,
+        "tls",
+        "Reissue the certificate with a SHA-256 (or stronger) signature.",
+        (asvs("12.1.2"), top10("A04")),
+    ),
 )
 
 CATALOG: dict[str, Spec] = {s.id: s for s in _SPECS}

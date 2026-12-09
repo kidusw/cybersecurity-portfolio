@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -11,13 +12,14 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
-from webguard import __version__
+from webguard import __version__, scanner
 from webguard.checks import run_all
 from webguard.config import DEFAULT_USER_AGENT, Config, TargetError, normalize_target
 from webguard.fetch import Fetcher
 from webguard.models import Fetch, Finding, Observation, ScanReport, ScopeSummary
 from webguard.reporters import json as json_report
 from webguard.scope import OutOfScopeError, Resolver, Scope, ScopeError, system_resolve
+from webguard.tlsprobe import TLSProbe
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
 EXIT_USAGE = 2
@@ -99,18 +101,18 @@ def scan(
 
     started = datetime.now(UTC)
     with Fetcher(scope, config, resolve=resolve) as fetcher:
-        page = fetcher.get(target)
-        requests_made = fetcher.requests_made
+        probe = make_probe(config, fetcher.pace)
+        observation = scanner.collect(target, fetcher, scope, resolve, probe)
     finished = datetime.now(UTC)
 
-    _print_summary(page)
+    page = observation.page
+    _print_summary(observation)
     if page.response is None:
         raise _fail(
             f"{target} is unreachable: {page.error}{_unreachable_hint(page.error)}",
             EXIT_UNREACHABLE,
         )
 
-    observation = Observation(target=str(target), page=page, requests_made=requests_made)
     findings = run_all(observation)
     _print_findings(findings)
     report = ScanReport(
@@ -127,18 +129,40 @@ def scan(
         typer.echo(f"report written to {output}", err=True)
 
 
-def _print_summary(page: Fetch) -> None:
-    """Human-readable progress on stderr, so stdout stays clean JSON."""
-    for hop in page.chain:
+def make_probe(config: Config, pace: Callable[[], None]) -> TLSProbe:
+    """Replaced in tests, which must not open TLS connections to made-up hosts."""
+    return TLSProbe(config.timeout, pace=pace)
+
+
+def _print_fetch(fetch: Fetch, label: str = "") -> None:
+    for hop in fetch.chain:
         arrow = "->" if hop.followed else "-x"
         note = f"  ({hop.blocked_reason}, not followed)" if hop.blocked_reason else ""
-        typer.echo(f"{hop.status} {hop.url} {arrow} {hop.location}{note}", err=True)
-    if page.response is not None:
-        resp = page.response
+        typer.echo(f"{label}{hop.status} {hop.url} {arrow} {hop.location}{note}", err=True)
+    if fetch.response is not None:
+        resp = fetch.response
         size = f"{resp.body_bytes} bytes" + (", truncated" if resp.truncated else "")
-        typer.echo(f"{resp.status} {resp.url}  ({size}, {resp.elapsed_ms} ms)", err=True)
-    if page.error:
-        typer.echo(f"error: {page.error}", err=True)
+        typer.echo(f"{label}{resp.status} {resp.url}  ({size}, {resp.elapsed_ms} ms)", err=True)
+    if fetch.error:
+        typer.echo(f"{label}error: {fetch.error}", err=True)
+
+
+def _print_summary(obs: Observation) -> None:
+    """Human-readable progress on stderr, so stdout stays clean JSON."""
+    _print_fetch(obs.page)
+    if obs.http_twin is not None:
+        _print_fetch(obs.http_twin, label="[http] ")
+    elif obs.http_twin_note:
+        typer.echo(f"[http] {obs.http_twin_note}", err=True)
+    tls = obs.tls
+    if tls is not None:
+        where = f"{tls.host}:{tls.port}"
+        if tls.error:
+            typer.echo(f"[tls] {where}: no handshake ({tls.error})", err=True)
+        else:
+            trust = "trusted" if tls.verified else f"NOT trusted ({tls.verify_error})"
+            expires = f", expires {tls.not_after:%Y-%m-%d}" if tls.not_after else ""
+            typer.echo(f"[tls] {where}: {tls.version} {tls.cipher}, {trust}{expires}", err=True)
 
 
 def _print_findings(findings: list[Finding]) -> None:

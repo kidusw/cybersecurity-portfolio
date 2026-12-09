@@ -148,7 +148,11 @@ class Fetcher:
                 return fetch
 
             hop = RedirectHop(
-                url=response.url, status=response.status, location=None, followed=False
+                url=response.url,
+                status=response.status,
+                location=None,
+                followed=False,
+                set_cookies=response.set_cookies,
             )
             fetch.chain.append(hop)
             try:
@@ -187,7 +191,7 @@ class Fetcher:
     def _send(self, url: httpx.URL) -> HTTPResponse:
         if self.requests_made >= self._config.max_requests:
             raise BudgetExceededError
-        self._pace()
+        self.pace()
         self.requests_made += 1
         started = self._clock()
         cap = self._config.max_body_bytes
@@ -220,7 +224,8 @@ class Fetcher:
                 body=bytes(body),
             )
 
-    def _pace(self) -> None:
+    def pace(self) -> None:
+        """Wait until Config.delay has passed since the previous request or handshake."""
         now = self._clock()
         if self._last_start is not None:
             wait = self._last_start + self._config.delay - now

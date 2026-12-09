@@ -57,3 +57,15 @@ def test_finding_json_round_trip() -> None:
 def test_finding_is_immutable() -> None:
     with pytest.raises(ValidationError):
         _finding().title = "changed"  # type: ignore[misc]
+
+
+def test_cookie_values_are_masked_in_serialized_responses() -> None:
+    from tests.helpers import response
+
+    resp = response([("Set-Cookie", "sid=s3cr3t; Path=/; Secure"), ("Server", "nginx")])
+    assert "s3cr3t" not in resp.model_dump_json()
+    assert resp.model_dump()["headers"] == [
+        ("Set-Cookie", "sid=***; Path=/; Secure"),
+        ("Server", "nginx"),
+    ]
+    assert resp.set_cookies == ["sid=s3cr3t; Path=/; Secure"]  # checks still see the real header

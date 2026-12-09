@@ -2,7 +2,7 @@
 
 Passive web security configuration scanner, written in Python. WebGuard fetches a site the way a browser would, inspects its security headers, cookies, redirects and TLS certificate, checks two well-known exposed files, and grades the result from A to F, with remediation advice and OWASP ASVS 5.0 references for every finding.
 
-> **Status: in development (milestone 2: CLI, scope enforcement, HTTP client and security header checks).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 3: headers, cookies, TLS and HTTPS checks; exposed files, scoring and HTML reports still to come).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Responsible use
 
@@ -19,7 +19,12 @@ uv run webguard scan http://localhost:3000/ -s scope.yaml -o reports\local.json
 
 The redirect chain, final response and findings (most severe first) go to the terminal (stderr); the JSON report goes to stdout or `-o`.
 
-Checks so far: HSTS, Content-Security-Policy (including `<meta>` policies), X-Content-Type-Options, clickjacking protection, Referrer-Policy and Permissions-Policy. Each finding has an ID, severity, evidence, remediation and OWASP ASVS 5.0 / Top 10 2025 references. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`.
+Checks so far:
+
+- **Headers:** HSTS, Content-Security-Policy (including `<meta>` policies), X-Content-Type-Options, clickjacking protection, Referrer-Policy, Permissions-Policy.
+- **Cookies:** Secure, HttpOnly (session-like names), SameSite, `__Host-`/`__Secure-` prefixes. Cookie values never appear in reports.
+- **Transport:** whether the site is available over HTTPS at all, and whether plain HTTP redirects to HTTPS.
+- **TLS:** expiry, hostname, chain trust, self-signed certificates, key size, SHA-1/MD5 signatures, and whether TLS 1.0/1.1 are still accepted. Each finding has an ID, severity, evidence, remediation and OWASP ASVS 5.0 / Top 10 2025 references. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`.
 
 | Exit code | Meaning |
 |---|---|

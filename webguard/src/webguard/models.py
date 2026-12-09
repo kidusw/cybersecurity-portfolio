@@ -7,7 +7,7 @@ the scanner recorded and what goes into the report (see docs/design.md).
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class Severity(StrEnum):
@@ -50,6 +50,13 @@ class Finding(BaseModel):
     references: tuple[Reference, ...] = ()
 
 
+def mask_set_cookie(value: str) -> str:
+    """ "sid=abc; Path=/; Secure" -> "sid=***; Path=/; Secure"."""
+    first, sep, rest = value.partition(";")
+    name = first.partition("=")[0].strip()
+    return f"{name}=***{sep}{rest}"
+
+
 class RedirectHop(BaseModel):
     """One redirect response on the way to the final page.
 
@@ -63,6 +70,8 @@ class RedirectHop(BaseModel):
     location: str | None
     followed: bool
     blocked_reason: str | None = None
+    set_cookies: list[str] = Field(default_factory=list, exclude=True, repr=False)
+    """Cookies set by this redirect, for the cookie checks (values never serialized)."""
 
 
 class HTTPResponse(BaseModel):
@@ -77,6 +86,14 @@ class HTTPResponse(BaseModel):
     truncated: bool
     body_excerpt: str
     body: bytes = Field(default=b"", exclude=True, repr=False)
+
+    @field_serializer("headers")
+    def _mask_cookies(self, headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """Reports never carry cookie values: they may be live session tokens."""
+        return [
+            (key, mask_set_cookie(value) if key.lower() == "set-cookie" else value)
+            for key, value in headers
+        ]
 
     def header(self, name: str) -> str | None:
         """First value of a header (case-insensitive), or None."""
@@ -111,12 +128,43 @@ class Fetch(BaseModel):
         return self.response.url if self.response else None
 
 
+class TLSInfo(BaseModel):
+    """What the TLS probe saw on host:port. `error` is set when no handshake succeeded."""
+
+    host: str
+    port: int
+    error: str | None = None
+    version: str | None = None
+    cipher: str | None = None
+    subject: str | None = None
+    issuer: str | None = None
+    serial_number: str | None = None
+    sans: list[str] = Field(default_factory=list)
+    not_before: datetime | None = None
+    not_after: datetime | None = None
+    key_type: str | None = None
+    key_bits: int | None = None
+    signature_algorithm: str | None = None
+    self_signed: bool = False
+    verified: bool = False
+    verify_error: str | None = None
+    hostname_match: bool | None = None
+    legacy_protocols: dict[str, str] = Field(default_factory=dict)
+    """"TLSv1"/"TLSv1.1" -> "accepted", "refused" or "not tested"."""
+
+
 class Observation(BaseModel):
     """Everything WebGuard recorded about the target; the only input checks see."""
 
     target: str
     page: Fetch
+    http_twin: Fetch | None = None
+    """The http:// version of an https target, to check it redirects to HTTPS."""
+    http_twin_note: str | None = None
+    """Why there is no http_twin (e.g. non-default port)."""
+    tls: TLSInfo | None = None
     requests_made: int
+    tls_handshakes: int = 0
 
 
 class ScopeSummary(BaseModel):

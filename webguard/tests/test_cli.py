@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -9,6 +10,8 @@ from typer.testing import CliRunner
 
 from webguard import __version__, cli
 from webguard.cli import app
+from webguard.models import TLSInfo
+from webguard.tlsprobe import TLSProbe
 
 runner = CliRunner()
 
@@ -28,9 +31,33 @@ def test_help_mentions_permission(args: list[str]) -> None:
 # --- scan -----------------------------------------------------------------
 
 
+class FakeProbe(TLSProbe):
+    """A healthy TLS setup, without opening a connection."""
+
+    def inspect(self, host: str, port: int) -> TLSInfo:
+        self.handshakes += 4
+        now = datetime.now(UTC)
+        return TLSInfo(
+            host=host,
+            port=port,
+            version="TLSv1.3",
+            cipher="TLS_AES_128_GCM_SHA256",
+            sans=[f"DNS:{host}"],
+            not_before=now - timedelta(days=10),
+            not_after=now + timedelta(days=80),
+            key_type="ECDSA secp256r1",
+            key_bits=256,
+            signature_algorithm="ecdsa-with-SHA256",
+            verified=True,
+            hostname_match=True,
+            legacy_protocols={"TLSv1": "refused", "TLSv1.1": "refused"},
+        )
+
+
 @pytest.fixture
 def scope_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(cli, "resolve", lambda host: [])  # no real DNS in tests
+    monkeypatch.setattr(cli, "make_probe", lambda config, pace: FakeProbe(1.0, pace=pace))
     path = tmp_path / "scope.yaml"
     path.write_text("name: test\nallow:\n  - site.test\n  - 127.0.0.1\n", encoding="utf-8")
     return path
@@ -39,6 +66,10 @@ def scope_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def mock() -> Iterator[respx.MockRouter]:
     with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
+        # Plain HTTP redirects to HTTPS unless a test says otherwise.
+        router.get("http://site.test/").mock(
+            return_value=httpx.Response(301, headers={"Location": "https://site.test/"})
+        )
         yield router
 
 
