@@ -15,3 +15,6 @@ htmlcov/
 # Scan output and local scope files (may name real hosts)
 /reports/
 scope.yaml
+
+# Ad-hoc scan output saved next to the project (use reports/ instead)
+/*.json
