@@ -157,7 +157,7 @@ Dev: pytest, pytest-cov, ruff, mypy, pandas-stubs, types-PyYAML.
 
 ## Limitations (also in the README)
 
-- Pure-Python dissection: roughly tens of thousands of packets per second.
+- Pure-Python parsing. Full Scapy dissection measured about 4,500 packets per second, so from milestone 2 the link, IP and transport headers are parsed directly from raw records with bounds-checked `struct` unpacking, and Scapy decodes only DNS (see PLAN.md, Limits).
 - No TCP reassembly or IP defragmentation: app-layer fields split across segments are missed.
 - Encrypted traffic shows metadata and SNI only (and Encrypted Client Hello hides even SNI).
 - Heuristic detections with tunable thresholds: they point an analyst at traffic worth reading, they do not prove compromise.

@@ -1,0 +1,164 @@
+"""Builders for test captures.
+
+Everything is deterministic (fixed addresses, MACs and timestamps) so that
+testdata/make_testdata.py writes byte-identical files every time and tests
+can check the committed fixtures are current. Addresses come from the
+documentation ranges (RFC 5737 / RFC 3849), so no real host appears.
+"""
+
+from __future__ import annotations
+
+import struct
+from datetime import UTC, datetime
+from typing import Any
+
+from scapy.layers.dns import DNS, DNSQR, DNSRR
+from scapy.layers.inet import ICMP, IP, TCP, UDP
+from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import Ether
+from scapy.packet import Raw
+
+T0 = datetime(2026, 1, 15, 10, 0, 0, tzinfo=UTC).timestamp()
+
+CLIENT = "192.0.2.10"
+CLIENT6 = "2001:db8::10"
+RESOLVER = "192.0.2.53"
+RESOLVER6 = "2001:db8::53"
+WEB = "198.51.100.20"
+CLIENT_MAC = "02:00:00:00:00:10"
+GATEWAY_MAC = "02:00:00:00:00:01"
+
+
+def eth(outbound: bool = True) -> Any:
+    if outbound:
+        return Ether(src=CLIENT_MAC, dst=GATEWAY_MAC)
+    return Ether(src=GATEWAY_MAC, dst=CLIENT_MAC)
+
+
+def at(pkt: Any, seconds: float) -> Any:
+    pkt.time = T0 + seconds
+    return pkt
+
+
+def client_hello(sni: str) -> bytes:
+    """A minimal, well-formed TLS 1.2 ClientHello record carrying one SNI name."""
+    name = sni.encode()
+    server_name = b"\x00" + struct.pack("!H", len(name)) + name
+    sni_ext = (
+        struct.pack("!HH", 0x0000, len(server_name) + 2)
+        + struct.pack("!H", len(server_name))
+        + server_name
+    )
+    extensions = struct.pack("!H", len(sni_ext)) + sni_ext
+    body = (
+        b"\x03\x03"  # client_version TLS 1.2
+        + bytes(32)  # random
+        + b"\x00"  # session id length
+        + b"\x00\x02\x13\x01"  # one cipher suite: TLS_AES_128_GCM_SHA256
+        + b"\x01\x00"  # one compression method: null
+        + extensions
+    )
+    handshake = b"\x01" + struct.pack("!I", len(body))[1:] + body
+    return b"\x16\x03\x01" + struct.pack("!H", len(handshake)) + handshake
+
+
+def tcp_session(start: float, sport: int, dport: int, request: bytes, response: bytes) -> list[Any]:
+    """Handshake, one request, one response, FIN from both sides."""
+    c, s = (CLIENT, sport), (WEB, dport)
+
+    def out(flags: str, seq: int, ack: int, payload: bytes = b"") -> Any:
+        pkt = (
+            eth()
+            / IP(src=c[0], dst=s[0])
+            / TCP(sport=c[1], dport=s[1], flags=flags, seq=seq, ack=ack)
+        )
+        return pkt / Raw(payload) if payload else pkt
+
+    def back(flags: str, seq: int, ack: int, payload: bytes = b"") -> Any:
+        pkt = (
+            eth(False)
+            / IP(src=s[0], dst=c[0])
+            / TCP(sport=s[1], dport=c[1], flags=flags, seq=seq, ack=ack)
+        )
+        return pkt / Raw(payload) if payload else pkt
+
+    cs, ss = 1000, 5000
+    pkts = [
+        out("S", cs, 0),
+        back("SA", ss, cs + 1),
+        out("A", cs + 1, ss + 1),
+        out("PA", cs + 1, ss + 1, request),
+        back("PA", ss + 1, cs + 1 + len(request), response),
+        out("FA", cs + 1 + len(request), ss + 1 + len(response)),
+        back("FA", ss + 1 + len(response), cs + 2 + len(request)),
+        out("A", cs + 2 + len(request), ss + 2 + len(response)),
+    ]
+    return [at(p, start + i * 0.01) for i, p in enumerate(pkts)]
+
+
+def mixed() -> list[Any]:
+    """A short, ordinary browsing session: DNS, HTTP, TLS, ICMP and IPv6 DNS."""
+    query = (
+        eth()
+        / IP(src=CLIENT, dst=RESOLVER)
+        / UDP(sport=53001, dport=53)
+        / DNS(id=0x1234, rd=1, qd=DNSQR(qname="www.example.test"))
+    )
+    answer = (
+        eth(False)
+        / IP(src=RESOLVER, dst=CLIENT)
+        / UDP(sport=53, dport=53001)
+        / DNS(
+            id=0x1234,
+            qr=1,
+            rd=1,
+            ra=1,
+            qd=DNSQR(qname="www.example.test"),
+            an=DNSRR(rrname="www.example.test", type="A", ttl=300, rdata=WEB),
+        )
+    )
+    nxdomain = (
+        eth(False)
+        / IP(src=RESOLVER, dst=CLIENT)
+        / UDP(sport=53, dport=53002)
+        / DNS(id=0x1235, qr=1, rd=1, ra=1, rcode=3, qd=DNSQR(qname="missing.example.test"))
+    )
+    query2 = (
+        eth()
+        / IP(src=CLIENT, dst=RESOLVER)
+        / UDP(sport=53002, dport=53)
+        / DNS(id=0x1235, rd=1, qd=DNSQR(qname="missing.example.test"))
+    )
+    query6 = (
+        Ether(src=CLIENT_MAC, dst=GATEWAY_MAC)
+        / IPv6(src=CLIENT6, dst=RESOLVER6)
+        / UDP(sport=53003, dport=53)
+        / DNS(id=0x1236, rd=1, qd=DNSQR(qname="www.example.test", qtype="AAAA"))
+    )
+    ping = eth() / IP(src=CLIENT, dst=WEB) / ICMP(type=8, id=1, seq=1)
+    pong = eth(False) / IP(src=WEB, dst=CLIENT) / ICMP(type=0, id=1, seq=1)
+    http = tcp_session(
+        1.0,
+        40001,
+        80,
+        b"GET /index.html HTTP/1.1\r\nHost: www.example.test\r\nUser-Agent: test\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+    )
+    tls = tcp_session(2.0, 40002, 443, client_hello("www.example.test"), b"\x16\x03\x03\x00\x00")
+    return [
+        at(query, 0.0),
+        at(answer, 0.02),
+        at(query2, 0.1),
+        at(nxdomain, 0.12),
+        at(query6, 0.2),
+        *http,
+        *tls,
+        at(ping, 3.0),
+        at(pong, 3.001),
+    ]
+
+
+def malformed_ip() -> Any:
+    """An Ethernet frame that announces IPv4 but carries three bytes of junk."""
+    frame = Ether(src=CLIENT_MAC, dst=GATEWAY_MAC, type=0x0800) / Raw(b"\x45\x00\xff")
+    return at(Ether(bytes(frame)), 5.0)

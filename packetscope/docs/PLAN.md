@@ -100,14 +100,14 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 
 ## Limits (documented, not hidden)
 
-- Scapy dissects in pure Python: expect tens of thousands of packets per second, so a 1-million-packet capture takes on the order of a minute. Memory stays flat because packets are streamed and only metadata rows are kept. Large captures can be cut first with `editcap`/`tshark`.
+- Scapy dissects in pure Python. Measured in milestone 1 on the development laptop: 115,000 packets (9.7 MB) took 25.6 s, about 4,500 packets per second, of which 24.2 s was Scapy building packet objects and 0.3 s reading the raw records. Stopping Scapy at layer 4 saved only 10%. So a 1-million-packet capture takes about 4 minutes. Memory stays flat because packets are streamed and only metadata rows are kept. Large captures can be cut first with `editcap`/`tshark`. Decision (milestone 1 review): milestone 2 parses Ethernet/IP/TCP/UDP headers directly from the raw records (Scapy's `RawPcapReader`, bounds-checked `struct` unpacking) and uses Scapy only where it earns its cost, for DNS.
 - Single-packet inspection: an HTTP request or TLS ClientHello split across TCP segments is not reassembled, so a few may be missed.
 - Detections are heuristics with thresholds. Each finding says which numbers crossed which threshold so an analyst can judge it, and the thresholds are tunable per network.
 
 ## v1.0 checklist
 
 - [ ] Typer CLI (`analyze`, `rules`, `--version`, `--fail-on`)
-- [ ] Streaming pcap/pcapng reader with error boundary and progress
+- [x] Streaming pcap/pcapng reader with error boundary and progress
 - [ ] Packet metadata DataFrame
 - [ ] DNS, HTTP, TLS SNI and FTP extraction
 - [ ] Bidirectional flows with TCP state

@@ -2,7 +2,15 @@
 
 PCAP analyzer, written in Python. PacketScope reads a packet capture and answers two questions: who talked to whom, over which protocols, and what in this traffic looks suspicious, and why. Detections are rule-based, configurable in YAML, and every finding explains itself with the numbers behind it.
 
-> **Status: in development (milestone 0: project setup).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 1: capture reader).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+
+## Usage so far
+
+```powershell
+uv run packetscope analyze capture.pcapng
+```
+
+prints the capture's format, link type, packet and byte counts, time span and how many packets could not be decoded. Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
 
 ## Development
 
