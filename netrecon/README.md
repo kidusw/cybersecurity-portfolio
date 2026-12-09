@@ -124,7 +124,7 @@ DNS lookups for hostname targets ◄─────────── collector 
                        └─► JSON (source of truth) / HTML report
 ```
 
-The code is split into small packages under `internal/`: `config`, `scope`, `orchestrator`, `scanner`, `service`, `tlsinspect`, `dns` and `reporter`. The report types are the only public API (`pkg/models`). The design and the reasons behind it are in [docs/design.md](docs/design.md), and the build plan is in [docs/PLAN.md](docs/PLAN.md).
+The code is split into small packages under `internal/`: `config`, `scope`, `orchestrator`, `scanner`, `service`, `tlsinspect`, `dns` and `reporter`. The report types are the only public API (`pkg/models`). The design and the reasons behind it are in [docs/design.md](docs/design.md), and the build plan is in [docs/PLAN.md](docs/PLAN.md). The write-up [How a TCP connect scan works](../writeups/tcp-ip-analysis.md) explains port states and the speed/accuracy trade-offs, with measurements from the lab.
 
 ## Docker lab
 

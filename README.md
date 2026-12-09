@@ -31,6 +31,7 @@ Links are added here as each tool is released.
 ## Write-ups
 
 - [Security headers: what each one actually defends against](writeups/security-headers.md): HSTS, nosniff, framing, Referrer-Policy, Permissions-Policy and cookie attributes, the attack each one stops and the mistakes people make; why allowlist CSPs fail and what a nonce-based policy costs to deploy. Written while building WebGuard.
+- [How a TCP connect scan works, and what "filtered" really means](writeups/tcp-ip-analysis.md): the handshake, how OS error codes become open/closed/filtered (including Windows quirks), and how concurrency, rate and timeout trade speed for accuracy, with timings measured in NetRecon's lab. Written while building NetRecon.
 
 ## Related projects
 

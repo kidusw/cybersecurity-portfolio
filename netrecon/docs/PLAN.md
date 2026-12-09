@@ -115,4 +115,4 @@ An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80
 ## Portfolio deliverables
 
 - `netrecon/README.md` with architecture diagram, HTML report screenshot and sample report; linked from the root README. Released as [netrecon/v1.0.0](https://github.com/kidusw/cybersecurity-portfolio/releases/tag/netrecon/v1.0.0).
-- Write-up `writeups/tcp-ip-analysis.md`: how a TCP connect scan works, open vs closed vs filtered, and how concurrency and timeouts trade speed for accuracy.
+- Write-up [`writeups/tcp-ip-analysis.md`](../../writeups/tcp-ip-analysis.md) (done): how a TCP connect scan works, open vs closed vs filtered, and how concurrency and timeouts trade speed for accuracy.
