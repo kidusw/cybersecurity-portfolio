@@ -180,3 +180,7 @@ Pushing a `netrecon/vX.Y.Z` tag publishes a release.
 ## Responsible use
 
 Only scan systems you own or have written permission to test. For practice, use the Docker lab or [scanme.nmap.org](http://scanme.nmap.org/), and keep scans of scanme.nmap.org light.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -110,9 +110,9 @@ An internal-only Docker network (`internal: true`, 172.28.0.0/24) with nginx (80
 - [x] Unit and integration tests (`-race`)
 - [x] Docker image + lab compose file
 - [x] GitHub Actions CI (Linux + Windows)
-- [ ] README, demo GIF, sample report (README, sample report in `examples/` and an HTML report screenshot are done; the demo GIF is still to record)
+- [x] README, sample report (`examples/`) and an HTML report screenshot. The demo GIF was dropped for v1.0: the screenshot shows the output, and `docs/demo.tape` + `just demo` can record one later with VHS.
 
 ## Portfolio deliverables
 
-- `netrecon/README.md` with architecture diagram, demo GIF and sample report; linked from the root README.
+- `netrecon/README.md` with architecture diagram, HTML report screenshot and sample report; linked from the root README. Released as [netrecon/v1.0.0](https://github.com/kidusw/cybersecurity-portfolio/releases/tag/netrecon/v1.0.0).
 - Write-up `writeups/tcp-ip-analysis.md`: how a TCP connect scan works, open vs closed vs filtered, and how concurrency and timeouts trade speed for accuracy.

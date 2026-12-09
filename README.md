@@ -20,8 +20,8 @@ Workflow: simulate real-world attacks from Kali → collect endpoint logs with S
 
 | Tool | Language | Focus | Status |
 | --- | --- | --- | --- |
-| **[NetRecon](netrecon/)** | Go | Concurrent network reconnaissance: TCP port discovery, service identification, DNS enumeration and TLS inspection, with JSON and HTML reports | v1.0 in progress |
-| **WebGuard** | Python | Web security scanner: security headers, CSP, HSTS, cookie flags and TLS certificates, with severity ratings and remediation advice | Planned |
+| **[NetRecon](netrecon/)** | Go | Concurrent network reconnaissance: TCP port discovery, service identification, DNS enumeration and TLS inspection, with JSON and HTML reports | [v1.0.0](https://github.com/kidusw/cybersecurity-portfolio/releases/tag/netrecon/v1.0.0) |
+| **[WebGuard](webguard/)** | Python | Passive web security scanner: security headers, CSP, HSTS, cookie flags, TLS certificates and exposed files, graded A–F with remediation advice | In development |
 | **APIsec** | Python | REST API testing from OpenAPI specifications: authentication, authorization (BOLA) and rate limiting, based on the OWASP API Security Top 10 | Planned |
 | **PacketScope** | Python | PCAP analyzer: protocol identification, traffic summaries, and suspicious DNS and connection patterns | Planned |
 | **GitLeakGuard** | Go | Secret scanner for files and Git history, with custom rules, masked output and SARIF reports for CI | Planned |
@@ -41,3 +41,7 @@ Links are added here as each tool is released.
 ## Responsible use
 
 All tools here are for authorized testing only. They are demonstrated against my own lab machines and intentionally vulnerable applications such as OWASP Juice Shop and DVWA. Never scan or test systems without explicit permission.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Each tool folder carries a copy so it ships with that tool's release archives and packages.
