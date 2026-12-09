@@ -28,6 +28,10 @@ Workflow: simulate real-world attacks from Kali → collect endpoint logs with S
 
 Links are added here as each tool is released.
 
+## Write-ups
+
+- [Security headers: what each one actually defends against](writeups/security-headers.md): HSTS, nosniff, framing, Referrer-Policy, Permissions-Policy and cookie attributes, the attack each one stops and the mistakes people make; why allowlist CSPs fail and what a nonce-based policy costs to deploy. Written while building WebGuard.
+
 ## Related projects
 
 - [Transaction Categorization and Financial Insights System](https://github.com/kidusw/transaction-categorization): ML system with anomaly flagging; the model is stored in skops format instead of pickle, and credentials are kept out of Docker images.

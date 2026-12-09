@@ -103,7 +103,7 @@ URL + scope.yaml ─► scope check ─► fetch page (manual redirects, each ho
                                 ─► findings ─► score + grade ─► JSON / HTML report
 ```
 
-The request list is fixed: the page and its redirects, the `http://` twin, one random missing page, `/.git/HEAD` and `/.env`, plus four TLS handshakes, paced 0.5 s apart and capped at 20 requests. Nothing depends on page content, so WebGuard cannot be steered into crawling. Checks are pure functions of that observation, which keeps them fast to test (379 unit tests, no network). The design is in [docs/design.md](docs/design.md) and the threat model in [docs/threat-model.md](docs/threat-model.md).
+The request list is fixed: the page and its redirects, the `http://` twin, one random missing page, `/.git/HEAD` and `/.env`, plus four TLS handshakes, paced 0.5 s apart and capped at 20 requests. Nothing depends on page content, so WebGuard cannot be steered into crawling. Checks are pure functions of that observation, which keeps them fast to test (379 unit tests, no network). The design is in [docs/design.md](docs/design.md) and the threat model in [docs/threat-model.md](docs/threat-model.md). The write-up [Security headers: what each one actually defends against](../writeups/security-headers.md) explains the reasoning behind the header and CSP checks.
 
 ## Docker lab
 

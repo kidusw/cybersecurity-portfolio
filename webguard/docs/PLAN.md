@@ -116,4 +116,4 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 
 - `webguard/README.md` with architecture diagram, screenshot and sample reports; linked from the root README.
 - `docs/findings.md`: catalogue of every finding ID with severity, rationale, references and fixes.
-- Write-up `writeups/security-headers.md`: what each header actually defends against, and why a strict CSP is the hardest one to get right.
+- Write-up [`writeups/security-headers.md`](../../writeups/security-headers.md) (done): what each header actually defends against, and why a strict CSP is the hardest one to get right.
