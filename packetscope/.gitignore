@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.*
+htmlcov/
+
+# Build output
+/dist/
+
+# Reports name real hosts and may describe private traffic
+/reports/
+
+# Captures contain other people's traffic: only the generated fixtures in
+# testdata/ and lab captures made from this repo's own labs are committed.
+*.pcap
+*.pcapng
+*.cap
+!/testdata/*.pcap
+!/testdata/*.pcapng

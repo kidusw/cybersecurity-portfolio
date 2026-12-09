@@ -23,7 +23,7 @@ Workflow: simulate real-world attacks from Kali → collect endpoint logs with S
 | **[NetRecon](netrecon/)** | Go | Concurrent network reconnaissance: TCP port discovery, service identification, DNS enumeration and TLS inspection, with JSON and HTML reports | [v1.0.0](https://github.com/kidusw/cybersecurity-portfolio/releases/tag/netrecon/v1.0.0) |
 | **[WebGuard](webguard/)** | Python | Passive web security scanner: security headers, CSP, HSTS, cookie flags, TLS certificates and exposed files, graded A–F with nginx and Apache fixes | [v1.0.0](https://github.com/kidusw/cybersecurity-portfolio/releases/tag/webguard/v1.0.0) |
 | **APIsec** | Python | REST API testing from OpenAPI specifications: authentication, authorization (BOLA) and rate limiting, based on the OWASP API Security Top 10 | Planned |
-| **PacketScope** | Python | PCAP analyzer: protocol identification, traffic summaries, and suspicious DNS and connection patterns | Planned |
+| **[PacketScope](packetscope/)** | Python | PCAP analyzer: protocol identification, traffic summaries, and explainable rule-based detections (port scans, beaconing, DNS tunneling, cleartext credentials) | In development |
 | **GitLeakGuard** | Go | Secret scanner for files and Git history, with custom rules, masked output and SARIF reports for CI | Planned |
 
 Links are added here as each tool is released.
