@@ -1,0 +1,426 @@
+{
+  "schema_version": "1.0",
+  "tool": "webguard",
+  "version": "1.0.0",
+  "started_at": "2026-12-09T11:16:15.358562Z",
+  "finished_at": "2026-12-09T11:16:19.921132Z",
+  "target": "https://172.29.0.30/",
+  "scope": {
+    "name": "webguard-lab",
+    "allow": [
+      "172.29.0.0/24"
+    ]
+  },
+  "observation": {
+    "target": "https://172.29.0.30/",
+    "page": {
+      "requested_url": "https://172.29.0.30/",
+      "chain": [],
+      "response": {
+        "url": "https://172.29.0.30/",
+        "status": 200,
+        "http_version": "HTTP/1.1",
+        "headers": [
+          [
+            "Server",
+            "nginx"
+          ],
+          [
+            "Date",
+            "Wed, 09 Dec 2026 11:16:15 GMT"
+          ],
+          [
+            "Content-Type",
+            "text/html"
+          ],
+          [
+            "Content-Length",
+            "211"
+          ],
+          [
+            "Last-Modified",
+            "Wed, 09 Dec 2026 11:08:42 GMT"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ],
+          [
+            "ETag",
+            "\"6b1936ba-d3\""
+          ],
+          [
+            "Strict-Transport-Security",
+            "max-age=63072000; includeSubDomains"
+          ],
+          [
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          ],
+          [
+            "X-Content-Type-Options",
+            "nosniff"
+          ],
+          [
+            "Referrer-Policy",
+            "strict-origin-when-cross-origin"
+          ],
+          [
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=()"
+          ],
+          [
+            "Set-Cookie",
+            "__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax"
+          ],
+          [
+            "Accept-Ranges",
+            "bytes"
+          ]
+        ],
+        "elapsed_ms": 25,
+        "body_bytes": 211,
+        "truncated": false,
+        "body_excerpt": "<!doctype html> <html lang=\"en\"> <head><meta charset=\"utf-8\"><title>WebGuard lab: hardened site</title></head> <body><h1>Hardened site</h1><p>This nginx follows every WebGuard recommendation.</p></body> </html>"
+      },
+      "error": null
+    },
+    "http_twin": {
+      "requested_url": "http://172.29.0.30/",
+      "chain": [
+        {
+          "url": "http://172.29.0.30/",
+          "status": 301,
+          "location": "https://172.29.0.30/",
+          "followed": true,
+          "blocked_reason": null
+        }
+      ],
+      "response": {
+        "url": "https://172.29.0.30/",
+        "status": 200,
+        "http_version": "HTTP/1.1",
+        "headers": [
+          [
+            "Server",
+            "nginx"
+          ],
+          [
+            "Date",
+            "Wed, 09 Dec 2026 11:16:16 GMT"
+          ],
+          [
+            "Content-Type",
+            "text/html"
+          ],
+          [
+            "Content-Length",
+            "211"
+          ],
+          [
+            "Last-Modified",
+            "Wed, 09 Dec 2026 11:08:42 GMT"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ],
+          [
+            "ETag",
+            "\"6b1936ba-d3\""
+          ],
+          [
+            "Strict-Transport-Security",
+            "max-age=63072000; includeSubDomains"
+          ],
+          [
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          ],
+          [
+            "X-Content-Type-Options",
+            "nosniff"
+          ],
+          [
+            "Referrer-Policy",
+            "strict-origin-when-cross-origin"
+          ],
+          [
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=()"
+          ],
+          [
+            "Set-Cookie",
+            "__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax"
+          ],
+          [
+            "Accept-Ranges",
+            "bytes"
+          ]
+        ],
+        "elapsed_ms": 15,
+        "body_bytes": 211,
+        "truncated": false,
+        "body_excerpt": "<!doctype html> <html lang=\"en\"> <head><meta charset=\"utf-8\"><title>WebGuard lab: hardened site</title></head> <body><h1>Hardened site</h1><p>This nginx follows every WebGuard recommendation.</p></body> </html>"
+      },
+      "error": null
+    },
+    "http_twin_note": null,
+    "tls": {
+      "host": "172.29.0.30",
+      "port": 443,
+      "error": null,
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "subject": "CN=good",
+      "issuer": "CN=WebGuard Lab CA",
+      "serial_number": "45da2241c967d98e6a33e9ac9912d0f790b967f4",
+      "sans": [
+        "DNS:good",
+        "IP:172.29.0.30"
+      ],
+      "not_before": "2026-12-09T11:09:17Z",
+      "not_after": "2028-01-10T11:09:17Z",
+      "key_type": "RSA",
+      "key_bits": 2048,
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "self_signed": false,
+      "verified": true,
+      "verify_error": null,
+      "hostname_match": true,
+      "legacy_protocols": {
+        "TLSv1": "refused",
+        "TLSv1.1": "refused"
+      }
+    },
+    "missing_page": {
+      "requested_url": "https://172.29.0.30/webguard-a84fed2bc8224fcf9c823e098ad5892f",
+      "chain": [],
+      "response": {
+        "url": "https://172.29.0.30/webguard-a84fed2bc8224fcf9c823e098ad5892f",
+        "status": 404,
+        "http_version": "HTTP/1.1",
+        "headers": [
+          [
+            "Server",
+            "nginx"
+          ],
+          [
+            "Date",
+            "Wed, 09 Dec 2026 11:16:18 GMT"
+          ],
+          [
+            "Content-Type",
+            "text/html"
+          ],
+          [
+            "Content-Length",
+            "131"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ],
+          [
+            "ETag",
+            "\"6b1936ba-83\""
+          ],
+          [
+            "Strict-Transport-Security",
+            "max-age=63072000; includeSubDomains"
+          ],
+          [
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          ],
+          [
+            "X-Content-Type-Options",
+            "nosniff"
+          ],
+          [
+            "Referrer-Policy",
+            "strict-origin-when-cross-origin"
+          ],
+          [
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=()"
+          ],
+          [
+            "Set-Cookie",
+            "__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax"
+          ]
+        ],
+        "elapsed_ms": 13,
+        "body_bytes": 131,
+        "truncated": false,
+        "body_excerpt": "<!doctype html> <html lang=\"en\"><head><meta charset=\"utf-8\"><title>Not found</title></head> <body><h1>Not found</h1></body></html>"
+      },
+      "error": null
+    },
+    "probes": {
+      "/.git/HEAD": {
+        "requested_url": "https://172.29.0.30/.git/HEAD",
+        "chain": [],
+        "response": {
+          "url": "https://172.29.0.30/.git/HEAD",
+          "status": 404,
+          "http_version": "HTTP/1.1",
+          "headers": [
+            [
+              "Server",
+              "nginx"
+            ],
+            [
+              "Date",
+              "Wed, 09 Dec 2026 11:16:19 GMT"
+            ],
+            [
+              "Content-Type",
+              "text/html"
+            ],
+            [
+              "Content-Length",
+              "131"
+            ],
+            [
+              "Connection",
+              "keep-alive"
+            ],
+            [
+              "ETag",
+              "\"6b1936ba-83\""
+            ],
+            [
+              "Strict-Transport-Security",
+              "max-age=63072000; includeSubDomains"
+            ],
+            [
+              "Content-Security-Policy",
+              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            ],
+            [
+              "X-Content-Type-Options",
+              "nosniff"
+            ],
+            [
+              "Referrer-Policy",
+              "strict-origin-when-cross-origin"
+            ],
+            [
+              "Permissions-Policy",
+              "camera=(), microphone=(), geolocation=(), payment=()"
+            ],
+            [
+              "Set-Cookie",
+              "__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax"
+            ]
+          ],
+          "elapsed_ms": 11,
+          "body_bytes": 131,
+          "truncated": false,
+          "body_excerpt": "<!doctype html> <html lang=\"en\"><head><meta charset=\"utf-8\"><title>Not found</title></head> <body><h1>Not found</h1></body></html>"
+        },
+        "error": null
+      },
+      "/.env": {
+        "requested_url": "https://172.29.0.30/.env",
+        "chain": [],
+        "response": {
+          "url": "https://172.29.0.30/.env",
+          "status": 404,
+          "http_version": "HTTP/1.1",
+          "headers": [
+            [
+              "Server",
+              "nginx"
+            ],
+            [
+              "Date",
+              "Wed, 09 Dec 2026 11:16:19 GMT"
+            ],
+            [
+              "Content-Type",
+              "text/html"
+            ],
+            [
+              "Content-Length",
+              "131"
+            ],
+            [
+              "Connection",
+              "keep-alive"
+            ],
+            [
+              "ETag",
+              "\"6b1936ba-83\""
+            ],
+            [
+              "Strict-Transport-Security",
+              "max-age=63072000; includeSubDomains"
+            ],
+            [
+              "Content-Security-Policy",
+              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            ],
+            [
+              "X-Content-Type-Options",
+              "nosniff"
+            ],
+            [
+              "Referrer-Policy",
+              "strict-origin-when-cross-origin"
+            ],
+            [
+              "Permissions-Policy",
+              "camera=(), microphone=(), geolocation=(), payment=()"
+            ],
+            [
+              "Set-Cookie",
+              "__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax"
+            ]
+          ],
+          "elapsed_ms": 11,
+          "body_bytes": 131,
+          "truncated": false,
+          "body_excerpt": "<!doctype html> <html lang=****><head><meta charset=****><title>Not found</title></head> <body><h1>Not found</h1></body></html>"
+        },
+        "error": null
+      }
+    },
+    "requests_made": 6,
+    "tls_handshakes": 4
+  },
+  "findings": [
+    {
+      "id": "WG-SERVER-VERSION",
+      "title": "Server header names the software (no version)",
+      "severity": "info",
+      "category": "disclosure",
+      "url": "https://172.29.0.30/",
+      "evidence": "Server: nginx",
+      "remediation": "Stop advertising versions (nginx: server_tokens off; Apache: ServerTokens Prod and ServerSignature Off), so attackers cannot match the server to known CVEs without effort. Keep the software patched either way.",
+      "references": [
+        {
+          "standard": "OWASP ASVS 5.0",
+          "id": "13.4.6",
+          "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md"
+        },
+        {
+          "standard": "OWASP Top 10 2025",
+          "id": "A02:2025 Security Misconfiguration",
+          "url": null
+        }
+      ],
+      "fixes": {
+        "nginx": "# http { ... }\nserver_tokens off;",
+        "apache": "ServerTokens Prod\nServerSignature Off"
+      }
+    }
+  ],
+  "score": {
+    "score": 100,
+    "grade": "A",
+    "deductions": {},
+    "capped_by_critical": false
+  }
+}

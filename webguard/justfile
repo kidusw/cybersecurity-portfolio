@@ -19,9 +19,9 @@ test:
 cov:
     uv run pytest --cov=webguard --cov-report=term-missing
 
-# Run lab integration tests (needs `just lab-up`, milestone 6)
+# Run lab integration tests (needs `just lab-up`)
 test-lab:
-    uv run pytest -m lab
+    uv run pytest -m lab -v
 
 # Lint with ruff
 lint:
@@ -47,3 +47,28 @@ build:
 # Remove build and cache output
 clean:
     uv run python -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('dist', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'htmlcov')]"
+
+# Build the container image
+docker:
+    docker build -t webguard .
+
+# Start the Docker lab (Juice Shop, weak nginx, hardened nginx)
+lab-up:
+    docker compose -f lab/docker-compose.yml up -d --wait
+
+# Scan all three lab targets from the WebGuard container; reports go to reports/
+lab-scan:
+    docker compose -f lab/docker-compose.yml run --rm --build scanner scan https://172.29.0.30/ -s /lab/scope.yaml --ca-file /lab/certs/ca.crt -o /reports/lab-good.json
+    docker compose -f lab/docker-compose.yml run --rm scanner scan http://172.29.0.20/ -s /lab/scope.yaml --ca-file /lab/certs/ca.crt -o /reports/lab-weak.json
+    docker compose -f lab/docker-compose.yml run --rm scanner scan http://172.29.0.10:3000/ -s /lab/scope.yaml -o /reports/lab-juice.json
+    uv run webguard report reports/lab-good.json -o reports/lab-good.html
+    uv run webguard report reports/lab-weak.json -o reports/lab-weak.html
+    uv run webguard report reports/lab-juice.json -o reports/lab-juice.html
+
+# Stop the lab and delete its containers, network and certificates
+lab-down:
+    docker compose -f lab/docker-compose.yml --profile scan down -v
+
+# Regenerate docs/findings.md from the catalogue
+findings:
+    uv run webguard findings -o docs/findings.md

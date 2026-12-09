@@ -1,6 +1,6 @@
 [project]
 name = "webguard"
-version = "0.3.0"
+version = "1.0.0"
 description = "Passive web security configuration scanner: headers, cookies, TLS and exposed files, graded A-F with remediation advice"
 readme = "README.md"
 license = "MIT"

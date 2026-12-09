@@ -25,6 +25,9 @@ class Config(BaseModel):
 
     user_agent: Annotated[str, Field(min_length=1, max_length=256)] = DEFAULT_USER_AGENT
 
+    ca_data: str | None = None
+    """PEM certificates (from --ca-file) trusted in addition to the system store."""
+
     max_redirects: Annotated[int, Field(ge=0, le=10)] = 10
     max_body_bytes: Annotated[int, Field(gt=0, le=10 * 1024 * 1024)] = 1024 * 1024
     max_requests: Annotated[int, Field(gt=0, le=50)] = 20

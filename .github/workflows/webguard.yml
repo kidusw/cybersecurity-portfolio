@@ -89,3 +89,26 @@ jobs:
           uv venv /tmp/wheel-check
           uv pip install --python /tmp/wheel-check dist/*.whl
           /tmp/wheel-check/bin/webguard --version
+          # The HTML template must be inside the wheel.
+          /tmp/wheel-check/bin/webguard report tests/golden/report.json -o /tmp/report.html
+          grep -q "WebGuard report" /tmp/report.html
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build -t webguard:ci .
+
+      - name: Smoke test (non-root, renders a report, refuses to scan without a scope file)
+        run: |
+          test "$(docker inspect webguard:ci --format '{{.Config.User}}')" = "10001:10001"
+          docker run --rm webguard:ci --version
+          docker run --rm -v "$PWD/tests/golden:/golden:ro" webguard:ci report /golden/report.json | grep -q "WebGuard report"
+          set +e
+          docker run --rm webguard:ci scan http://127.0.0.1/
+          code=$?
+          set -e
+          test "$code" -eq 2

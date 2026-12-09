@@ -18,6 +18,7 @@ from webguard.config import DEFAULT_USER_AGENT, Config, TargetError, normalize_t
 from webguard.fetch import Fetcher
 from webguard.models import Fetch, Finding, Observation, ScanReport, ScopeSummary, Score, Severity
 from webguard.reporters import findings_md
+from webguard.reporters import html as html_report
 from webguard.reporters import json as json_report
 from webguard.scope import OutOfScopeError, Resolver, Scope, ScopeError, system_resolve
 from webguard.tlsprobe import TLSProbe
@@ -41,8 +42,13 @@ app = typer.Typer(
 )
 
 
+class CAFileError(Exception):
+    """--ca-file is missing, unreadable or holds no certificate."""
+
+
 class Format(StrEnum):
     json = "json"
+    html = "html"
 
 
 def _version_callback(value: bool) -> None:
@@ -86,6 +92,13 @@ def scan(
         typer.Option("--output", "-o", help="Write the report here instead of stdout."),
     ] = None,
     fmt: Annotated[Format, typer.Option("--format", help="Report format.")] = Format.json,
+    ca_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--ca-file",
+            help="PEM file of extra CA certificates to trust (for internal or lab sites).",
+        ),
+    ] = None,
     fail_on: Annotated[
         Severity | None,
         typer.Option(
@@ -99,9 +112,10 @@ def scan(
     try:
         scope = Scope.load(scope_file)
         target = normalize_target(url)
-        config = Config(timeout=timeout, delay=delay, user_agent=user_agent)
+        ca_data = _read_ca_file(ca_file)
+        config = Config(timeout=timeout, delay=delay, user_agent=user_agent, ca_data=ca_data)
         scope.check(target.host, resolve)
-    except (ScopeError, TargetError) as err:
+    except (ScopeError, TargetError, CAFileError) as err:
         raise _fail(str(err), EXIT_USAGE) from None
     except ValidationError as err:
         problems = "; ".join(f"--{e['loc'][0]}: {e['msg']}".replace("_", "-") for e in err.errors())
@@ -137,9 +151,7 @@ def scan(
         findings=findings,
         score=result,
     )
-    json_report.write(report, output if output else sys.stdout)
-    if output:
-        typer.echo(f"report written to {output}", err=True)
+    _write(report, fmt, output)
     if fail_on is not None:
         failing = [f for f in findings if f.severity.rank <= fail_on.rank]
         if failing:
@@ -168,7 +180,53 @@ def findings(
 
 def make_probe(config: Config, pace: Callable[[], None]) -> TLSProbe:
     """Replaced in tests, which must not open TLS connections to made-up hosts."""
-    return TLSProbe(config.timeout, pace=pace)
+    return TLSProbe(config.timeout, cadata=config.ca_data, pace=pace)
+
+
+@app.command()
+def report(
+    json_file: Annotated[Path, typer.Argument(help="A JSON report written by `webguard scan`.")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the HTML here instead of stdout."),
+    ] = None,
+) -> None:
+    """Turn a saved JSON report into the HTML report. Sends nothing."""
+    try:
+        saved = ScanReport.model_validate_json(json_file.read_bytes())
+    except OSError as err:
+        raise _fail(f"cannot read {json_file}: {err.strerror or err}", EXIT_USAGE) from None
+    except ValidationError as err:
+        raise _fail(
+            f"{json_file} is not a WebGuard JSON report ({err.error_count()} problems, first: "
+            f"{err.errors()[0]['msg']})",
+            EXIT_USAGE,
+        ) from None
+    _write(saved, Format.html, output)
+
+
+def _read_ca_file(path: Path | None) -> str | None:
+    if path is None:
+        return None
+    try:
+        text = path.read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError) as err:
+        raise CAFileError(f"cannot read --ca-file {path}: {err}") from None
+    if "-----BEGIN CERTIFICATE-----" not in text:
+        raise CAFileError(f"--ca-file {path} holds no PEM certificate")
+    return text
+
+
+def _write(report: ScanReport, fmt: Format, output: Path | None) -> None:
+    writer = html_report if fmt is Format.html else json_report
+    if output is None:
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:  # Windows consoles default to a legacy code page
+            reconfigure(encoding="utf-8")
+        writer.write(report, sys.stdout)
+    else:
+        writer.write(report, output)
+        typer.echo(f"report written to {output}", err=True)
 
 
 def _print_fetch(fetch: Fetch, label: str = "") -> None:

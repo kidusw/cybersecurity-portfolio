@@ -1,0 +1,4 @@
+# Scope for the WebGuard lab: only the lab network.
+name: webguard-lab
+allow:
+  - 172.29.0.0/24

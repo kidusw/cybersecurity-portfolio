@@ -55,9 +55,8 @@ def _context(*, verify: bool, cadata: str | None, version: str | None = None) ->
     ctx.check_hostname = False  # hostnames are matched separately, see module docstring
     if verify:
         ctx.verify_mode = ssl.CERT_REQUIRED
-        if cadata is None:
-            ctx.load_default_certs()
-        else:
+        ctx.load_default_certs()
+        if cadata is not None:  # --ca-file: a private CA trusted in addition
             ctx.load_verify_locations(cadata=cadata)
     else:
         ctx.verify_mode = ssl.CERT_NONE

@@ -1,0 +1,651 @@
+{
+  "$defs": {
+    "Fetch": {
+      "description": "One logical fetch: the URL asked for, every redirect, and where it ended.\n\n`response` is the last response received: the final page, or the redirect\nthat WebGuard declined to follow. It is None only when `error` is set and\nnothing came back at all.",
+      "properties": {
+        "requested_url": {
+          "title": "Requested Url",
+          "type": "string"
+        },
+        "chain": {
+          "items": {
+            "$ref": "#/$defs/RedirectHop"
+          },
+          "title": "Chain",
+          "type": "array"
+        },
+        "response": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HTTPResponse"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "requested_url"
+      ],
+      "title": "Fetch",
+      "type": "object"
+    },
+    "Finding": {
+      "description": "One problem found on the target.",
+      "properties": {
+        "id": {
+          "pattern": "^WG-[A-Z0-9-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "evidence": {
+          "default": "",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "remediation": {
+          "default": "",
+          "title": "Remediation",
+          "type": "string"
+        },
+        "references": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "fixes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Fixes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "severity",
+        "category",
+        "url"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "HTTPResponse": {
+      "description": "What one request got back. The body is kept for checks but never serialized.",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "http_version": {
+          "title": "Http Version",
+          "type": "string"
+        },
+        "headers": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Headers",
+          "type": "array"
+        },
+        "elapsed_ms": {
+          "title": "Elapsed Ms",
+          "type": "integer"
+        },
+        "body_bytes": {
+          "title": "Body Bytes",
+          "type": "integer"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "body_excerpt": {
+          "title": "Body Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "status",
+        "http_version",
+        "headers",
+        "elapsed_ms",
+        "body_bytes",
+        "truncated",
+        "body_excerpt"
+      ],
+      "title": "HTTPResponse",
+      "type": "object"
+    },
+    "Observation": {
+      "description": "Everything WebGuard recorded about the target; the only input checks see.",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/Fetch"
+        },
+        "http_twin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fetch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "http_twin_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Twin Note"
+        },
+        "tls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TLSInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "missing_page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fetch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "probes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Fetch"
+          },
+          "title": "Probes",
+          "type": "object"
+        },
+        "requests_made": {
+          "title": "Requests Made",
+          "type": "integer"
+        },
+        "tls_handshakes": {
+          "default": 0,
+          "title": "Tls Handshakes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target",
+        "page",
+        "requests_made"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "RedirectHop": {
+      "description": "One redirect response on the way to the final page.\n\n`location` is the absolute URL the redirect pointed to. `followed` is\nfalse when WebGuard refused to go there; `blocked_reason` says why\n(out of scope, not HTTP(S), redirect loop, redirect limit, budget).",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Location"
+        },
+        "followed": {
+          "title": "Followed",
+          "type": "boolean"
+        },
+        "blocked_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocked Reason"
+        }
+      },
+      "required": [
+        "url",
+        "status",
+        "location",
+        "followed"
+      ],
+      "title": "RedirectHop",
+      "type": "object"
+    },
+    "Reference": {
+      "description": "A pointer into a standard, e.g. OWASP ASVS 5.0 requirement 3.4.1.",
+      "properties": {
+        "standard": {
+          "title": "Standard",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "standard",
+        "id"
+      ],
+      "title": "Reference",
+      "type": "object"
+    },
+    "ScopeSummary": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "allow"
+      ],
+      "title": "ScopeSummary",
+      "type": "object"
+    },
+    "Score": {
+      "description": "0-100 score and A-F grade; see scoring.py for the rules.",
+      "properties": {
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "grade": {
+          "title": "Grade",
+          "type": "string"
+        },
+        "deductions": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Deductions",
+          "type": "object"
+        },
+        "capped_by_critical": {
+          "default": false,
+          "title": "Capped By Critical",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "score",
+        "grade"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "How much a finding matters. Order is significant: see `rank`.",
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "TLSInfo": {
+      "description": "What the TLS probe saw on host:port. `error` is set when no handshake succeeded.",
+      "properties": {
+        "host": {
+          "title": "Host",
+          "type": "string"
+        },
+        "port": {
+          "title": "Port",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "cipher": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cipher"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        },
+        "issuer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issuer"
+        },
+        "serial_number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Serial Number"
+        },
+        "sans": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sans",
+          "type": "array"
+        },
+        "not_before": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not Before"
+        },
+        "not_after": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not After"
+        },
+        "key_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Type"
+        },
+        "key_bits": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Bits"
+        },
+        "signature_algorithm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signature Algorithm"
+        },
+        "self_signed": {
+          "default": false,
+          "title": "Self Signed",
+          "type": "boolean"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        },
+        "verify_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verify Error"
+        },
+        "hostname_match": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hostname Match"
+        },
+        "legacy_protocols": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Legacy Protocols",
+          "type": "object"
+        }
+      },
+      "required": [
+        "host",
+        "port"
+      ],
+      "title": "TLSInfo",
+      "type": "object"
+    }
+  },
+  "description": "Top-level report document. The schema is described in docs/report-schema.md.\n\nschema_version changes only when a field is removed or changes meaning;\nnew optional fields keep it.",
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tool": {
+      "default": "webguard",
+      "title": "Tool",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "target": {
+      "title": "Target",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/ScopeSummary"
+    },
+    "observation": {
+      "$ref": "#/$defs/Observation"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "score": {
+      "$ref": "#/$defs/Score"
+    }
+  },
+  "required": [
+    "version",
+    "started_at",
+    "finished_at",
+    "target",
+    "scope",
+    "observation",
+    "score"
+  ],
+  "title": "ScanReport",
+  "type": "object"
+}

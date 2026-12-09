@@ -1,0 +1,10 @@
+.venv
+dist
+reports
+lab
+tests
+docs
+**/__pycache__
+.*_cache
+*.json
+scope.yaml

@@ -1,0 +1,475 @@
+{
+  "schema_version": "1.0",
+  "tool": "webguard",
+  "version": "1.0.0",
+  "started_at": "2026-12-09T11:16:33.129980Z",
+  "finished_at": "2026-12-09T11:16:35.225219Z",
+  "target": "http://172.29.0.10:3000/",
+  "scope": {
+    "name": "webguard-lab",
+    "allow": [
+      "172.29.0.0/24"
+    ]
+  },
+  "observation": {
+    "target": "http://172.29.0.10:3000/",
+    "page": {
+      "requested_url": "http://172.29.0.10:3000/",
+      "chain": [],
+      "response": {
+        "url": "http://172.29.0.10:3000/",
+        "status": 200,
+        "http_version": "HTTP/1.1",
+        "headers": [
+          [
+            "Access-Control-Allow-Origin",
+            "*"
+          ],
+          [
+            "X-Content-Type-Options",
+            "nosniff"
+          ],
+          [
+            "X-Frame-Options",
+            "SAMEORIGIN"
+          ],
+          [
+            "Permissions-Policy",
+            "payment=(self)"
+          ],
+          [
+            "X-Recruiting",
+            "/#/jobs"
+          ],
+          [
+            "Accept-Ranges",
+            "bytes"
+          ],
+          [
+            "Cache-Control",
+            "public, max-age=0"
+          ],
+          [
+            "Last-Modified",
+            "Tue, 08 Dec 2026 18:34:58 GMT"
+          ],
+          [
+            "ETag",
+            "W/\"2700-1a256effc50\""
+          ],
+          [
+            "Content-Type",
+            "text/html; charset=UTF-8"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "Content-Encoding",
+            "gzip"
+          ],
+          [
+            "Date",
+            "Wed, 09 Dec 2026 11:16:33 GMT"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ],
+          [
+            "Keep-Alive",
+            "timeout=5"
+          ],
+          [
+            "Transfer-Encoding",
+            "chunked"
+          ]
+        ],
+        "elapsed_ms": 10,
+        "body_bytes": 9984,
+        "truncated": false,
+        "body_excerpt": "<!-- ~ Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors. ~ SPDX-License-Identifier: MIT --> <!doctype html> <html lang=\"en\" data-beasties-container> <head> <meta charset=\"utf-8\"> <title>OWASP Juice Shop</title> <meta name=\"descr"
+      },
+      "error": null
+    },
+    "http_twin": null,
+    "http_twin_note": null,
+    "tls": {
+      "host": "172.29.0.10",
+      "port": 443,
+      "error": "ConnectionRefusedError: [Errno 111] Connection refused",
+      "version": null,
+      "cipher": null,
+      "subject": null,
+      "issuer": null,
+      "serial_number": null,
+      "sans": [],
+      "not_before": null,
+      "not_after": null,
+      "key_type": null,
+      "key_bits": null,
+      "signature_algorithm": null,
+      "self_signed": false,
+      "verified": false,
+      "verify_error": null,
+      "hostname_match": null,
+      "legacy_protocols": {}
+    },
+    "missing_page": {
+      "requested_url": "http://172.29.0.10:3000/webguard-2613af940f674d1a9a04b431235982d4",
+      "chain": [],
+      "response": {
+        "url": "http://172.29.0.10:3000/webguard-2613af940f674d1a9a04b431235982d4",
+        "status": 200,
+        "http_version": "HTTP/1.1",
+        "headers": [
+          [
+            "Access-Control-Allow-Origin",
+            "*"
+          ],
+          [
+            "X-Content-Type-Options",
+            "nosniff"
+          ],
+          [
+            "X-Frame-Options",
+            "SAMEORIGIN"
+          ],
+          [
+            "Permissions-Policy",
+            "payment=(self)"
+          ],
+          [
+            "X-Recruiting",
+            "/#/jobs"
+          ],
+          [
+            "Accept-Ranges",
+            "bytes"
+          ],
+          [
+            "Cache-Control",
+            "public, max-age=0"
+          ],
+          [
+            "Last-Modified",
+            "Tue, 08 Dec 2026 18:34:58 GMT"
+          ],
+          [
+            "ETag",
+            "W/\"2700-1a256effc50\""
+          ],
+          [
+            "Content-Type",
+            "text/html; charset=UTF-8"
+          ],
+          [
+            "Vary",
+            "Accept-Encoding"
+          ],
+          [
+            "Content-Encoding",
+            "gzip"
+          ],
+          [
+            "Date",
+            "Wed, 09 Dec 2026 11:16:34 GMT"
+          ],
+          [
+            "Connection",
+            "keep-alive"
+          ],
+          [
+            "Keep-Alive",
+            "timeout=5"
+          ],
+          [
+            "Transfer-Encoding",
+            "chunked"
+          ]
+        ],
+        "elapsed_ms": 53,
+        "body_bytes": 9984,
+        "truncated": false,
+        "body_excerpt": "<!-- ~ Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors. ~ SPDX-License-Identifier: MIT --> <!doctype html> <html lang=\"en\" data-beasties-container> <head> <meta charset=\"utf-8\"> <title>OWASP Juice Shop</title> <meta name=\"descr"
+      },
+      "error": null
+    },
+    "probes": {
+      "/.git/HEAD": {
+        "requested_url": "http://172.29.0.10:3000/.git/HEAD",
+        "chain": [],
+        "response": {
+          "url": "http://172.29.0.10:3000/.git/HEAD",
+          "status": 200,
+          "http_version": "HTTP/1.1",
+          "headers": [
+            [
+              "Access-Control-Allow-Origin",
+              "*"
+            ],
+            [
+              "X-Content-Type-Options",
+              "nosniff"
+            ],
+            [
+              "X-Frame-Options",
+              "SAMEORIGIN"
+            ],
+            [
+              "Permissions-Policy",
+              "payment=(self)"
+            ],
+            [
+              "X-Recruiting",
+              "/#/jobs"
+            ],
+            [
+              "Accept-Ranges",
+              "bytes"
+            ],
+            [
+              "Cache-Control",
+              "public, max-age=0"
+            ],
+            [
+              "Last-Modified",
+              "Tue, 08 Dec 2026 18:34:58 GMT"
+            ],
+            [
+              "ETag",
+              "W/\"2700-1a256effc50\""
+            ],
+            [
+              "Content-Type",
+              "text/html; charset=UTF-8"
+            ],
+            [
+              "Vary",
+              "Accept-Encoding"
+            ],
+            [
+              "Content-Encoding",
+              "gzip"
+            ],
+            [
+              "Date",
+              "Wed, 09 Dec 2026 11:16:34 GMT"
+            ],
+            [
+              "Connection",
+              "keep-alive"
+            ],
+            [
+              "Keep-Alive",
+              "timeout=5"
+            ],
+            [
+              "Transfer-Encoding",
+              "chunked"
+            ]
+          ],
+          "elapsed_ms": 42,
+          "body_bytes": 9984,
+          "truncated": false,
+          "body_excerpt": "<!-- ~ Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors. ~ SPDX-License-Identifier: MIT --> <!doctype html> <html lang=\"en\" data-beasties-container> <head> <meta charset=\"utf-8\"> <title>OWASP Juice Shop</title> <meta name=\"descr"
+        },
+        "error": null
+      },
+      "/.env": {
+        "requested_url": "http://172.29.0.10:3000/.env",
+        "chain": [],
+        "response": {
+          "url": "http://172.29.0.10:3000/.env",
+          "status": 200,
+          "http_version": "HTTP/1.1",
+          "headers": [
+            [
+              "Access-Control-Allow-Origin",
+              "*"
+            ],
+            [
+              "X-Content-Type-Options",
+              "nosniff"
+            ],
+            [
+              "X-Frame-Options",
+              "SAMEORIGIN"
+            ],
+            [
+              "Permissions-Policy",
+              "payment=(self)"
+            ],
+            [
+              "X-Recruiting",
+              "/#/jobs"
+            ],
+            [
+              "Accept-Ranges",
+              "bytes"
+            ],
+            [
+              "Cache-Control",
+              "public, max-age=0"
+            ],
+            [
+              "Last-Modified",
+              "Tue, 08 Dec 2026 18:34:58 GMT"
+            ],
+            [
+              "ETag",
+              "W/\"2700-1a256effc50\""
+            ],
+            [
+              "Content-Type",
+              "text/html; charset=UTF-8"
+            ],
+            [
+              "Vary",
+              "Accept-Encoding"
+            ],
+            [
+              "Content-Encoding",
+              "gzip"
+            ],
+            [
+              "Date",
+              "Wed, 09 Dec 2026 11:16:35 GMT"
+            ],
+            [
+              "Connection",
+              "keep-alive"
+            ],
+            [
+              "Keep-Alive",
+              "timeout=5"
+            ],
+            [
+              "Transfer-Encoding",
+              "chunked"
+            ]
+          ],
+          "elapsed_ms": 44,
+          "body_bytes": 9984,
+          "truncated": false,
+          "body_excerpt": "<!-- ~ Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors. ~ SPDX-License-Identifier: MIT --> <!doctype html> <html lang=**** data-beasties-container> <head> <meta charset=****> <title>OWASP Juice Shop</title> <meta name=****"
+        },
+        "error": null
+      }
+    },
+    "requests_made": 4,
+    "tls_handshakes": 1
+  },
+  "findings": [
+    {
+      "id": "WG-NO-HTTPS",
+      "title": "Site is not available over HTTPS",
+      "severity": "critical",
+      "category": "transport",
+      "url": "http://172.29.0.10:3000/",
+      "evidence": "http://172.29.0.10:3000/ answered 200 over plain HTTP without redirecting to HTTPS; https://172.29.0.10:443 did not complete a TLS handshake (ConnectionRefusedError: [Errno 111] Connection refused)",
+      "remediation": "Serve the site over HTTPS with a certificate from a trusted CA (e.g. Let's Encrypt), then redirect all HTTP requests to HTTPS and enable HSTS.",
+      "references": [
+        {
+          "standard": "OWASP ASVS 5.0",
+          "id": "12.2.1",
+          "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md"
+        },
+        {
+          "standard": "OWASP Top 10 2025",
+          "id": "A04:2025 Cryptographic Failures",
+          "url": null
+        }
+      ],
+      "fixes": {
+        "nginx": "server {\n    listen 443 ssl;\n    http2 on;\n    server_name example.com;\n    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;\n    ssl_protocols TLSv1.2 TLSv1.3;\n}\nserver {\n    listen 80;\n    server_name example.com;\n    return 301 https://$host$request_uri;\n}",
+        "apache": "<VirtualHost *:443>\n    ServerName example.com\n    SSLEngine on\n    SSLCertificateFile    /etc/letsencrypt/live/example.com/fullchain.pem\n    SSLCertificateKeyFile /etc/letsencrypt/live/example.com/privkey.pem\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n</VirtualHost>\n<VirtualHost *:80>\n    ServerName example.com\n    Redirect permanent / https://example.com/\n</VirtualHost>"
+      }
+    },
+    {
+      "id": "WG-CSP-MISSING",
+      "title": "Content-Security-Policy missing",
+      "severity": "high",
+      "category": "headers",
+      "url": "http://172.29.0.10:3000/",
+      "evidence": "no Content-Security-Policy header or <meta> policy",
+      "remediation": "Send a Content-Security-Policy that restricts scripts, for example default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'. Start with Content-Security-Policy-Report-Only to find what breaks.",
+      "references": [
+        {
+          "standard": "OWASP ASVS 5.0",
+          "id": "3.4.3",
+          "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md"
+        },
+        {
+          "standard": "OWASP Top 10 2025",
+          "id": "A02:2025 Security Misconfiguration",
+          "url": null
+        }
+      ],
+      "fixes": {
+        "nginx": "# Start with Content-Security-Policy-Report-Only, then switch once nothing breaks.\nadd_header Content-Security-Policy \"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'\" always;",
+        "apache": "# Start with Content-Security-Policy-Report-Only, then switch once nothing breaks.\nHeader always set Content-Security-Policy \"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'\""
+      }
+    },
+    {
+      "id": "WG-REFERRER-POLICY",
+      "title": "Referrer-Policy missing",
+      "severity": "low",
+      "category": "headers",
+      "url": "http://172.29.0.10:3000/",
+      "evidence": "no Referrer-Policy header or <meta name=referrer>; browsers fall back to strict-origin-when-cross-origin",
+      "remediation": "Send Referrer-Policy: strict-origin-when-cross-origin (or no-referrer) so full URLs, which can contain tokens or personal data, are not sent to other sites.",
+      "references": [
+        {
+          "standard": "OWASP ASVS 5.0",
+          "id": "3.4.5",
+          "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md"
+        },
+        {
+          "standard": "OWASP Top 10 2025",
+          "id": "A02:2025 Security Misconfiguration",
+          "url": null
+        }
+      ],
+      "fixes": {
+        "nginx": "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;",
+        "apache": "Header always set Referrer-Policy \"strict-origin-when-cross-origin\""
+      }
+    },
+    {
+      "id": "WG-FRAMING",
+      "title": "Framing protection relies only on obsolete X-Frame-Options",
+      "severity": "info",
+      "category": "headers",
+      "url": "http://172.29.0.10:3000/",
+      "evidence": "X-Frame-Options: SAMEORIGIN without CSP frame-ancestors",
+      "remediation": "Send Content-Security-Policy: frame-ancestors 'none' (or 'self'). X-Frame-Options is obsolete and should only be kept as a fallback.",
+      "references": [
+        {
+          "standard": "OWASP ASVS 5.0",
+          "id": "3.4.6",
+          "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md"
+        },
+        {
+          "standard": "OWASP Top 10 2025",
+          "id": "A02:2025 Security Misconfiguration",
+          "url": null
+        }
+      ],
+      "fixes": {
+        "nginx": "add_header Content-Security-Policy \"frame-ancestors 'self'\" always;\n# Optional fallback for very old browsers:\nadd_header X-Frame-Options \"SAMEORIGIN\" always;",
+        "apache": "Header always set Content-Security-Policy \"frame-ancestors 'self'\"\n# Optional fallback for very old browsers:\nHeader always set X-Frame-Options \"SAMEORIGIN\""
+      }
+    }
+  ],
+  "score": {
+    "score": 42,
+    "grade": "F",
+    "deductions": {
+      "headers": 18,
+      "transport": 40
+    },
+    "capped_by_critical": false
+  }
+}

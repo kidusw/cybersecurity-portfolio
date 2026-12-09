@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGuard report: https://172.29.0.30/</title>
+<style>
+  :root {
+    --fg: #1d232b; --muted: #5b6573; --line: #dde2e8; --bg: #f6f7f9; --card: #fff;
+    --critical: #8f1d2c; --high: #c2410c; --medium: #b7791f; --low: #2f6f9f; --info: #5b6573;
+    --A: #1f7a4d; --B: #4d7c0f; --C: #b7791f; --D: #c2410c; --F: #8f1d2c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 0; }
+  code, pre { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  pre { background: #f0f2f5; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+        margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .wrap { overflow-wrap: anywhere; }
+  header.top { display: flex; gap: 24px; align-items: center; background: var(--card);
+               border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; }
+  .grade { flex: none; width: 88px; height: 88px; border-radius: 12px; color: #fff;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .grade b { font-size: 44px; line-height: 1; }
+  .grade span { font-size: 13px; opacity: .9; }
+  .grade-A { background: var(--A); } .grade-B { background: var(--B); } .grade-C { background: var(--C); }
+  .grade-D { background: var(--D); } .grade-F { background: var(--F); }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px;
+          font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: .03em; }
+  .pill.none { background: #e7eaee; color: var(--muted); }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
+  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); }
+  .sev-info { background: var(--info); }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left-width: 5px;
+             border-radius: 8px; padding: 14px 18px; margin: 0 0 12px; }
+  .finding.critical { border-left-color: var(--critical); } .finding.high { border-left-color: var(--high); }
+  .finding.medium { border-left-color: var(--medium); } .finding.low { border-left-color: var(--low); }
+  .finding.info { border-left-color: var(--info); }
+  .finding .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .finding .id { font-size: 12px; color: var(--muted); }
+  .finding dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; margin: 10px 0 0; }
+  .finding dt { color: var(--muted); font-size: 13px; }
+  .finding dd { margin: 0; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--low); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+          border-radius: 8px; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { background: #eef1f4; font-weight: 600; }
+  td.k { width: 220px; color: var(--muted); }
+  .ok { color: var(--A); font-weight: 600; } .bad { color: var(--critical); font-weight: 600; }
+  footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
+  a { color: var(--low); }
+  @media print { body { background: #fff; } details { display: block; } }
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div class="grade grade-A" aria-label="grade A"><b>A</b><span>100/100</span></div>
+  <div>
+    <h1>WebGuard report</h1>
+    <div class="wrap"><code>https://172.29.0.30/</code></div>
+    <div class="meta">
+      Scanned 2026-12-09 11:16:15 UTC &middot; WebGuard 1.0.0
+      &middot; 6 HTTP requests, 4 TLS handshakes
+      &middot; scope: webguard-lab
+    </div>
+    <div class="counts">
+      <span class="pill none">0 critical</span>
+      <span class="pill none">0 high</span>
+      <span class="pill none">0 medium</span>
+      <span class="pill none">0 low</span>
+      <span class="pill sev-info">1 info</span>
+    </div>
+  </div>
+</header>
+
+<h2>Findings (1)</h2>
+<section class="finding info">
+  <div class="head">
+    <span class="pill sev-info">info</span>
+    <h3>Server header names the software (no version)</h3>
+    <span class="id">WG-SERVER-VERSION</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>https://172.29.0.30/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>Server: nginx</code></dd>    <dt>Fix</dt><dd>Stop advertising versions (nginx: server_tokens off; Apache: ServerTokens Prod and ServerSignature Off), so attackers cannot match the server to known CVEs without effort. Keep the software patched either way.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.6</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># http { ... }
+server_tokens off;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>ServerTokens Prod
+ServerSignature Off</pre>
+  </details>
+</section>
+
+
+<h2>What WebGuard requested</h2>
+<table>
+  <tr><th>Request</th><th>Result</th></tr>
+    <tr>
+    <td class="wrap">page <code>https://172.29.0.30/</code></td>
+    <td>200 &middot; 211 bytes &middot; 25 ms</td>
+  </tr>
+
+  <tr>
+    <td class="wrap">http <code>http://172.29.0.30/</code></td>
+    <td class="wrap">301 &rarr; <code>https://172.29.0.30/</code></td>
+  </tr>
+  <tr>
+    <td class="wrap">http <code>https://172.29.0.30/</code></td>
+    <td>200 &middot; 211 bytes &middot; 15 ms</td>
+  </tr>
+  <tr>
+    <td class="wrap">missing page <code>https://172.29.0.30/webguard-a84fed2bc8224fcf9c823e098ad5892f</code></td>
+    <td>404 &middot; 131 bytes &middot; 13 ms</td>
+  </tr>
+  <tr>
+    <td class="wrap">probe <code>https://172.29.0.30/.git/HEAD</code></td>
+    <td>404 &middot; 131 bytes &middot; 11 ms</td>
+  </tr>
+  <tr>
+    <td class="wrap">probe <code>https://172.29.0.30/.env</code></td>
+    <td>404 &middot; 131 bytes &middot; 11 ms</td>
+  </tr>
+</table>
+
+<h2>Response headers</h2>
+<table>
+  <tr><td class="k">Server</td><td class="wrap"><code>nginx</code></td></tr>
+  <tr><td class="k">Date</td><td class="wrap"><code>Wed, 09 Dec 2026 11:16:15 GMT</code></td></tr>
+  <tr><td class="k">Content-Type</td><td class="wrap"><code>text/html</code></td></tr>
+  <tr><td class="k">Content-Length</td><td class="wrap"><code>211</code></td></tr>
+  <tr><td class="k">Last-Modified</td><td class="wrap"><code>Wed, 09 Dec 2026 11:08:42 GMT</code></td></tr>
+  <tr><td class="k">Connection</td><td class="wrap"><code>keep-alive</code></td></tr>
+  <tr><td class="k">ETag</td><td class="wrap"><code>&#34;6b1936ba-d3&#34;</code></td></tr>
+  <tr><td class="k">Strict-Transport-Security</td><td class="wrap"><code>max-age=63072000; includeSubDomains</code></td></tr>
+  <tr><td class="k">Content-Security-Policy</td><td class="wrap"><code>default-src &#39;none&#39;; script-src &#39;self&#39;; style-src &#39;self&#39;; img-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;self&#39;; frame-ancestors &#39;none&#39;</code></td></tr>
+  <tr><td class="k">X-Content-Type-Options</td><td class="wrap"><code>nosniff</code></td></tr>
+  <tr><td class="k">Referrer-Policy</td><td class="wrap"><code>strict-origin-when-cross-origin</code></td></tr>
+  <tr><td class="k">Permissions-Policy</td><td class="wrap"><code>camera=(), microphone=(), geolocation=(), payment=()</code></td></tr>
+  <tr><td class="k">Set-Cookie</td><td class="wrap"><code>__Host-session=***; Path=/; Secure; HttpOnly; SameSite=Lax</code></td></tr>
+  <tr><td class="k">Accept-Ranges</td><td class="wrap"><code>bytes</code></td></tr>
+</table>
+
+<h2>TLS: 172.29.0.30:443</h2>
+<table>
+  <tr><td class="k">Protocol, cipher</td><td>TLSv1.3, <code>TLS_AES_256_GCM_SHA384</code></td></tr>
+  <tr><td class="k">Trusted</td><td><span class="ok">yes</span></td></tr>
+  <tr><td class="k">Hostname matches</td><td><span class="ok">yes</span></td></tr>
+  <tr><td class="k">Subject</td><td class="wrap">CN=good</td></tr>
+  <tr><td class="k">Issuer</td><td class="wrap">CN=WebGuard Lab CA</td></tr>
+  <tr><td class="k">Names (SAN)</td><td class="wrap">DNS:good, IP:172.29.0.30</td></tr>
+  <tr><td class="k">Valid</td><td>2026-12-09 to 2028-01-10</td></tr>
+  <tr><td class="k">Key, signature</td><td>RSA 2048 bits, sha256WithRSAEncryption</td></tr>
+  <tr><td class="k">TLSv1</td><td>refused</td></tr>
+  <tr><td class="k">TLSv1.1</td><td>refused</td></tr>
+</table>
+
+<footer>
+  WebGuard is a passive configuration scanner: it sends a fixed, small set of GET requests and TLS
+  handshakes, no attack payloads, and only to hosts in the scope file (172.29.0.0/24).
+  Results describe what this one page returned to WebGuard; other pages, other clients and other networks may
+  see something else. Cookie values and .env values are masked. Finished 2026-12-09 11:16:19 UTC.
+</footer>
+</main>
+</body>
+</html>

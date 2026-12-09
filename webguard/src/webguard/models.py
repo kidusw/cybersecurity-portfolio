@@ -189,9 +189,17 @@ class Score(BaseModel):
     """True when a critical finding forced the grade to F."""
 
 
-class ScanReport(BaseModel):
-    """Top-level report document (schema stabilised in milestone 6)."""
+SCHEMA_VERSION = "1.0"
 
+
+class ScanReport(BaseModel):
+    """Top-level report document. The schema is described in docs/report-schema.md.
+
+    schema_version changes only when a field is removed or changes meaning;
+    new optional fields keep it.
+    """
+
+    schema_version: str = SCHEMA_VERSION
     tool: str = "webguard"
     version: str
     started_at: datetime
@@ -200,4 +208,4 @@ class ScanReport(BaseModel):
     scope: ScopeSummary
     observation: Observation
     findings: list[Finding] = Field(default_factory=list)
-    score: Score | None = None
+    score: Score

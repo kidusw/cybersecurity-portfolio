@@ -1,0 +1,102 @@
+# WebGuard demo lab: three web targets on an internal-only Docker network.
+#
+#   just lab-up     start the targets
+#   just lab-scan   build the WebGuard image and scan all three from a container
+#   just test-lab   run the lab integration tests (pytest -m lab)
+#   just lab-down   stop and remove everything, certificates included
+#
+# The network is "internal: true", so containers on it cannot reach the
+# internet or your LAN, and nothing is published on the host: scans never
+# leave this machine. Image pulls happen through the Docker daemon first.
+#
+#   172.29.0.10  OWASP Juice Shop (port 3000)         a real, deliberately insecure app
+#   172.29.0.20  weak nginx (80, 443)                 every misconfiguration WebGuard knows
+#   172.29.0.30  hardened nginx (80 -> 443)           what the remediation snippets add up to
+
+name: webguard-lab
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24 # matches lab/scope.lab.yaml
+
+volumes:
+  certs: {}
+
+services:
+  # One-shot: lab CA, a certificate for the hardened site, a bad one for the
+  # weak site (make-certs.sh). No network needed.
+  certs:
+    image: alpine/openssl:latest
+    network_mode: none
+    entrypoint: [sh, /make-certs.sh]
+    volumes:
+      - certs:/certs
+      - ./make-certs.sh:/make-certs.sh:ro
+
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    healthcheck: # distroless image: no shell or curl, so ask Node itself
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 3s
+      retries: 60
+    networks:
+      lab:
+        ipv4_address: 172.29.0.10
+
+  weak:
+    image: nginx:1.27-alpine
+    depends_on:
+      certs: { condition: service_completed_successfully }
+    volumes:
+      - certs:/etc/nginx/certs:ro
+      - ./nginx-weak.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./weak-site:/srv/weak:ro
+    networks:
+      lab:
+        ipv4_address: 172.29.0.20
+
+  good:
+    image: nginx:1.27-alpine
+    depends_on:
+      certs: { condition: service_completed_successfully }
+    volumes:
+      - certs:/etc/nginx/certs:ro
+      - ./nginx-good.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./good-site:/srv/good:ro
+    networks:
+      lab:
+        ipv4_address: 172.29.0.30
+
+  # One-shot scanner (profile "scan"), used by `just lab-scan` and the lab
+  # tests as: docker compose run --rm scanner scan <url> -o /reports/x.json
+  # It is the WebGuard image from ../Dockerfile, non-root (uid 10001). On
+  # Linux, run it as your own user so it can write to ../reports:
+  #   WEBGUARD_UID=$(id -u) WEBGUARD_GID=$(id -g) just lab-scan
+  scanner:
+    build:
+      context: ..
+    image: webguard:lab
+    profiles: [scan]
+    user: "${WEBGUARD_UID:-10001}:${WEBGUARD_GID:-10001}"
+    working_dir: /reports
+    depends_on:
+      juice-shop: { condition: service_healthy }
+      weak: { condition: service_started }
+      good: { condition: service_started }
+    volumes:
+      - ./scope.lab.yaml:/lab/scope.yaml:ro
+      - certs:/lab/certs:ro
+      - ../reports:/reports
+    entrypoint:
+      - webguard
+    command: [--help]
+    networks:
+      lab:
+        ipv4_address: 172.29.0.100

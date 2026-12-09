@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -10,6 +11,7 @@ from typer.testing import CliRunner
 
 from webguard import __version__, cli
 from webguard.cli import app
+from webguard.config import Config
 from webguard.models import TLSInfo
 from webguard.tlsprobe import TLSProbe
 
@@ -245,3 +247,99 @@ def test_findings_command_writes_file(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert b"\r\n" not in out.read_bytes()
     assert out.read_text(encoding="utf-8").startswith("# WebGuard finding catalogue")
+
+
+def test_scan_html_format(mock: respx.MockRouter, scope_file: Path, tmp_path: Path) -> None:
+    mock.get("https://site.test/").respond(200, headers={"Set-Cookie": "sid=abc123; Path=/"})
+    out = tmp_path / "site.html"
+    result = runner.invoke(
+        app,
+        ["scan", "https://site.test/", "-s", str(scope_file), "--format", "html", "-o", str(out)],
+    )
+    assert result.exit_code == 0, result.output
+    page = out.read_text(encoding="utf-8")
+    assert page.startswith("<!DOCTYPE html>")
+    assert "abc123" not in page
+    assert "sid=***" in page
+
+
+def test_report_command_turns_json_into_html(
+    mock: respx.MockRouter, scope_file: Path, tmp_path: Path
+) -> None:
+    mock.get("https://site.test/").respond(200)
+    saved = tmp_path / "site.json"
+    runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file), "-o", str(saved)])
+    direct = tmp_path / "direct.html"
+    runner.invoke(
+        app,
+        [
+            "scan",
+            "https://site.test/",
+            "-s",
+            str(scope_file),
+            "--format",
+            "html",
+            "-o",
+            str(direct),
+        ],
+    )
+    result = runner.invoke(app, ["report", str(saved)])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("<!DOCTYPE html>")
+    # Same page as scanning straight to HTML, apart from the scan's own timestamps.
+    strip = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|\d+ ms|webguard-[0-9a-f]{32}")
+    assert strip.sub("", result.stdout) == strip.sub("", direct.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [(None, "cannot read"), ("{}", "is not a WebGuard JSON report"), ("nope", "is not a")],
+)
+def test_report_command_rejects_bad_input(
+    tmp_path: Path, content: str | None, message: str
+) -> None:
+    path = tmp_path / "in.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    result = runner.invoke(app, ["report", str(path)])
+    assert result.exit_code == 2
+    assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [(None, "cannot read --ca-file"), ("not a certificate", "holds no PEM certificate")],
+)
+def test_bad_ca_file_sends_nothing(
+    mock: respx.MockRouter, scope_file: Path, tmp_path: Path, content: str | None, message: str
+) -> None:
+    ca = tmp_path / "ca.pem"
+    if content is not None:
+        ca.write_text(content, encoding="ascii")
+    result = runner.invoke(
+        app, ["scan", "https://site.test/", "-s", str(scope_file), "--ca-file", str(ca)]
+    )
+    assert result.exit_code == 2
+    assert message in result.stderr
+    assert not mock.calls
+
+
+def test_ca_file_reaches_the_tls_probe(
+    mock: respx.MockRouter, scope_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    ca = tmp_path / "ca.pem"
+    ca.write_text(pem, encoding="ascii")
+    seen: list[str | None] = []
+
+    def make_probe(config: Config, pace: object) -> FakeProbe:
+        seen.append(config.ca_data)
+        return FakeProbe(1.0, pace=lambda: None)
+
+    monkeypatch.setattr(cli, "make_probe", make_probe)
+    mock.get("https://site.test/").respond(200)
+    result = runner.invoke(
+        app, ["scan", "https://site.test/", "-s", str(scope_file), "--ca-file", str(ca)]
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == [pem]

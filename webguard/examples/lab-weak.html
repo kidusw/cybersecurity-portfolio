@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGuard report: http://172.29.0.20/</title>
+<style>
+  :root {
+    --fg: #1d232b; --muted: #5b6573; --line: #dde2e8; --bg: #f6f7f9; --card: #fff;
+    --critical: #8f1d2c; --high: #c2410c; --medium: #b7791f; --low: #2f6f9f; --info: #5b6573;
+    --A: #1f7a4d; --B: #4d7c0f; --C: #b7791f; --D: #c2410c; --F: #8f1d2c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 0; }
+  code, pre { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  pre { background: #f0f2f5; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+        margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .wrap { overflow-wrap: anywhere; }
+  header.top { display: flex; gap: 24px; align-items: center; background: var(--card);
+               border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; }
+  .grade { flex: none; width: 88px; height: 88px; border-radius: 12px; color: #fff;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .grade b { font-size: 44px; line-height: 1; }
+  .grade span { font-size: 13px; opacity: .9; }
+  .grade-A { background: var(--A); } .grade-B { background: var(--B); } .grade-C { background: var(--C); }
+  .grade-D { background: var(--D); } .grade-F { background: var(--F); }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px;
+          font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: .03em; }
+  .pill.none { background: #e7eaee; color: var(--muted); }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
+  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); }
+  .sev-info { background: var(--info); }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left-width: 5px;
+             border-radius: 8px; padding: 14px 18px; margin: 0 0 12px; }
+  .finding.critical { border-left-color: var(--critical); } .finding.high { border-left-color: var(--high); }
+  .finding.medium { border-left-color: var(--medium); } .finding.low { border-left-color: var(--low); }
+  .finding.info { border-left-color: var(--info); }
+  .finding .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .finding .id { font-size: 12px; color: var(--muted); }
+  .finding dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; margin: 10px 0 0; }
+  .finding dt { color: var(--muted); font-size: 13px; }
+  .finding dd { margin: 0; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--low); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+          border-radius: 8px; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { background: #eef1f4; font-weight: 600; }
+  td.k { width: 220px; color: var(--muted); }
+  .ok { color: var(--A); font-weight: 600; } .bad { color: var(--critical); font-weight: 600; }
+  footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
+  a { color: var(--low); }
+  @media print { body { background: #fff; } details { display: block; } }
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div class="grade grade-F" aria-label="grade F"><b>F</b><span>0/100</span></div>
+  <div>
+    <h1>WebGuard report</h1>
+    <div class="wrap"><code>http://172.29.0.20/</code></div>
+    <div class="meta">
+      Scanned 2026-12-09 11:16:25 UTC &middot; WebGuard 1.0.0
+      &middot; 4 HTTP requests, 4 TLS handshakes
+      &middot; scope: webguard-lab
+    </div>
+    <div class="counts">
+      <span class="pill sev-critical">2 critical</span>
+      <span class="pill sev-high">4 high</span>
+      <span class="pill sev-medium">6 medium</span>
+      <span class="pill sev-low">5 low</span>
+      <span class="pill sev-info">2 info</span>
+    </div>
+  </div>
+</header>
+
+<h2>Findings (19)</h2>
+<section class="finding critical">
+  <div class="head">
+    <span class="pill sev-critical">critical</span>
+    <h3>Environment file is downloadable (/.env)</h3>
+    <span class="id">WG-ENV-EXPOSED</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/.env</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>GET /.env returned 3 settings (values masked): APP_ENV=****, APP_KEY=****, DB_PASSWORD=****</code></dd>    <dt>Fix</dt><dd>Remove .env from the web root and block dotfiles at the web server. Treat every value in it as leaked: rotate passwords, API keys and signing keys now.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.7</a>; <a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.3.1</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Deny every dotfile and dot-directory except ACME challenges:
+location ~ /\.(?!well-known) {
+    deny all;
+    return 404;
+}</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Deny every dotfile and dot-directory except ACME challenges:
+&lt;LocationMatch &#34;/\.(?!well-known)&#34;&gt;
+    Require all denied
+&lt;/LocationMatch&gt;</pre>
+  </details>
+</section>
+<section class="finding critical">
+  <div class="head">
+    <span class="pill sev-critical">critical</span>
+    <h3>Git repository is downloadable (/.git/)</h3>
+    <span class="id">WG-GIT-EXPOSED</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/.git/HEAD</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>GET /.git/HEAD returned: ref: refs/heads/main</code></dd>    <dt>Fix</dt><dd>Remove .git from the web root, or block it (nginx: location ~ /\.git { deny all; }; Apache: RedirectMatch 404 /\.git). Anyone can rebuild the source code, history and any committed secrets from it; rotate those secrets.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.1</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Deny every dotfile and dot-directory except ACME challenges:
+location ~ /\.(?!well-known) {
+    deny all;
+    return 404;
+}</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Deny every dotfile and dot-directory except ACME challenges:
+&lt;LocationMatch &#34;/\.(?!well-known)&#34;&gt;
+    Require all denied
+&lt;/LocationMatch&gt;</pre>
+  </details>
+</section>
+<section class="finding high">
+  <div class="head">
+    <span class="pill sev-high">high</span>
+    <h3>Content-Security-Policy missing</h3>
+    <span class="id">WG-CSP-MISSING</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>no Content-Security-Policy header or &lt;meta&gt; policy</code></dd>    <dt>Fix</dt><dd>Send a Content-Security-Policy that restricts scripts, for example default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; frame-ancestors &#39;self&#39;. Start with Content-Security-Policy-Report-Only to find what breaks.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.4.3</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Start with Content-Security-Policy-Report-Only, then switch once nothing breaks.
+add_header Content-Security-Policy &#34;default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; frame-ancestors &#39;self&#39;&#34; always;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Start with Content-Security-Policy-Report-Only, then switch once nothing breaks.
+Header always set Content-Security-Policy &#34;default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; frame-ancestors &#39;self&#39;&#34;</pre>
+  </details>
+</section>
+<section class="finding high">
+  <div class="head">
+    <span class="pill sev-high">high</span>
+    <h3>Plain HTTP is served instead of redirecting to HTTPS</h3>
+    <span class="id">WG-NO-HTTPS-REDIRECT</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>http://172.29.0.20/ answered 200 over plain HTTP without redirecting to HTTPS</code></dd>    <dt>Fix</dt><dd>Answer every http:// request with a 301 redirect to the same https:// URL, and send HSTS on HTTPS so browsers stop using HTTP at all.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md" rel="noreferrer noopener">OWASP ASVS 5.0 12.2.1</a>; OWASP Top 10 2025 A04:2025 Cryptographic Failures    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>server {
+    listen 80;
+    server_name example.com;
+    return 301 https://$host$request_uri;
+}</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>&lt;VirtualHost *:80&gt;
+    ServerName example.com
+    Redirect permanent / https://example.com/
+&lt;/VirtualHost&gt;</pre>
+  </details>
+</section>
+<section class="finding high">
+  <div class="head">
+    <span class="pill sev-high">high</span>
+    <h3>TLS certificate does not cover this hostname</h3>
+    <span class="id">WG-TLS-HOSTNAME-MISMATCH</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>https://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>172.29.0.20 not in: DNS:weak.invalid</code></dd>    <dt>Fix</dt><dd>Issue a certificate whose Subject Alternative Names include this hostname (browsers ignore the Common Name).</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md" rel="noreferrer noopener">OWASP ASVS 5.0 12.2.2</a>; OWASP Top 10 2025 A04:2025 Cryptographic Failures    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Renew or reissue the certificate, then point nginx at the new files:
+ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload nginx&#34;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Renew or reissue the certificate, then point Apache at the new files:
+SSLCertificateFile    /etc/letsencrypt/live/example.com/fullchain.pem
+SSLCertificateKeyFile /etc/letsencrypt/live/example.com/privkey.pem
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload apache2&#34;</pre>
+  </details>
+</section>
+<section class="finding high">
+  <div class="head">
+    <span class="pill sev-high">high</span>
+    <h3>TLS certificate is self-signed</h3>
+    <span class="id">WG-TLS-SELF-SIGNED</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>https://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>subject CN=weak.invalid, issuer CN=weak.invalid; self-signed certificate</code></dd>    <dt>Fix</dt><dd>Replace the self-signed certificate with one from a publicly trusted CA (e.g. Let&#39;s Encrypt). Self-signed certificates teach users to click through warnings.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md" rel="noreferrer noopener">OWASP ASVS 5.0 12.2.2</a>; OWASP Top 10 2025 A04:2025 Cryptographic Failures    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Renew or reissue the certificate, then point nginx at the new files:
+ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload nginx&#34;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Renew or reissue the certificate, then point Apache at the new files:
+SSLCertificateFile    /etc/letsencrypt/live/example.com/fullchain.pem
+SSLCertificateKeyFile /etc/letsencrypt/live/example.com/privkey.pem
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload apache2&#34;</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>Session-like cookie readable by JavaScript (no HttpOnly)</h3>
+    <span class="id">WG-COOKIE-NO-HTTPONLY</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>sessionid=***; path=/</code></dd>    <dt>Fix</dt><dd>Add HttpOnly to session and authentication cookies so injected scripts cannot read and steal them.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.3.4</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># nginx 1.19.3+ when proxying to the application:
+proxy_cookie_flags ~ secure httponly samesite=lax;
+# Better: set the flags where the cookie is created, in the application.</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># mod_headers; better: set the flags where the cookie is created, in the application.
+Header always edit Set-Cookie &#34;^((?!.*;\s*Secure).*)$&#34; &#34;$1; Secure&#34;
+Header always edit Set-Cookie &#34;^((?!.*;\s*HttpOnly).*)$&#34; &#34;$1; HttpOnly&#34;
+Header always edit Set-Cookie &#34;^((?!.*;\s*SameSite).*)$&#34; &#34;$1; SameSite=Lax&#34;</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>Directory listing is enabled</h3>
+    <span class="id">WG-DIRECTORY-LISTING</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>autoindex page: &lt;title&gt;Index of /</code></dd>    <dt>Fix</dt><dd>Turn off automatic directory indexes (nginx: autoindex off; Apache: Options -Indexes) so backups, uploads and source files cannot be browsed.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.3</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>autoindex off;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>&lt;Directory /var/www/html&gt;
+    Options -Indexes
+&lt;/Directory&gt;</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>Page can be framed by other sites (clickjacking)</h3>
+    <span class="id">WG-FRAMING</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>no CSP frame-ancestors and no X-Frame-Options</code></dd>    <dt>Fix</dt><dd>Send Content-Security-Policy: frame-ancestors &#39;none&#39; (or &#39;self&#39;). X-Frame-Options is obsolete and should only be kept as a fallback.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.4.6</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>add_header Content-Security-Policy &#34;frame-ancestors &#39;self&#39;&#34; always;
+# Optional fallback for very old browsers:
+add_header X-Frame-Options &#34;SAMEORIGIN&#34; always;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>Header always set Content-Security-Policy &#34;frame-ancestors &#39;self&#39;&#34;
+# Optional fallback for very old browsers:
+Header always set X-Frame-Options &#34;SAMEORIGIN&#34;</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>Server accepts TLS 1.0 or TLS 1.1</h3>
+    <span class="id">WG-TLS-LEGACY-PROTOCOL</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>https://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>handshake succeeded with TLSv1 and TLSv1.1</code></dd>    <dt>Fix</dt><dd>Disable TLS 1.0 and 1.1 and allow only TLS 1.2 and 1.3.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md" rel="noreferrer noopener">OWASP ASVS 5.0 12.1.1</a>; OWASP Top 10 2025 A04:2025 Cryptographic Failures    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>ssl_protocols TLSv1.2 TLSv1.3;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>SSLProtocol -all +TLSv1.2 +TLSv1.3</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>TLS certificate key is too small</h3>
+    <span class="id">WG-TLS-WEAK-KEY</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>https://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>RSA 1024 bits (minimum 2048)</code></dd>    <dt>Fix</dt><dd>Reissue the certificate with an RSA key of at least 2048 bits or an ECDSA P-256 (or larger) key.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x21-V12-Secure-Communication.md" rel="noreferrer noopener">OWASP ASVS 5.0 12.1.2</a>; OWASP Top 10 2025 A04:2025 Cryptographic Failures    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Reissue with a stronger key, e.g.:
+#   certbot certonly --key-type ecdsa --elliptic-curve secp256r1 -d example.com
+# Renew or reissue the certificate, then point nginx at the new files:
+ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload nginx&#34;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Reissue with a stronger key, e.g.:
+#   certbot certonly --key-type ecdsa --elliptic-curve secp256r1 -d example.com
+# Renew or reissue the certificate, then point Apache at the new files:
+SSLCertificateFile    /etc/letsencrypt/live/example.com/fullchain.pem
+SSLCertificateKeyFile /etc/letsencrypt/live/example.com/privkey.pem
+# Automate renewal: certbot renew --deploy-hook &#34;systemctl reload apache2&#34;</pre>
+  </details>
+</section>
+<section class="finding medium">
+  <div class="head">
+    <span class="pill sev-medium">medium</span>
+    <h3>Error page shows a stack trace or debug output</h3>
+    <span class="id">WG-VERBOSE-ERROR</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/webguard-f518ec760d794efa8ad1243d03c40bec</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>Python traceback in a 404 response: debug mode. --&gt; &lt;h1&gt;NotFound&lt;/h1&gt; &lt;pre&gt;Traceback (most recent call last): File &#34;/srv/app/app.py&#34;, line 42, in dispatch_request return self.view_fu</code></dd>    <dt>Fix</dt><dd>Turn off debug mode in production and return a generic error page; log the details server-side instead.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md" rel="noreferrer noopener">OWASP ASVS 5.0 16.5.1</a>; <a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.2</a>; OWASP Top 10 2025 A10:2025 Mishandling of Exceptional Conditions    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Turn off the framework&#39;s debug mode first (DEBUG=False, NODE_ENV=production,
+# APP_DEBUG=false ...). When proxying, also replace upstream error pages:
+proxy_intercept_errors on;
+error_page 500 502 503 504 /50x.html;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Turn off the framework&#39;s debug mode first (DEBUG=False, NODE_ENV=production,
+# APP_DEBUG=false, display_errors = Off ...). Then serve generic pages:
+ErrorDocument 500 /errors/500.html
+ProxyErrorOverride On</pre>
+  </details>
+</section>
+<section class="finding low">
+  <div class="head">
+    <span class="pill sev-low">low</span>
+    <h3>Cookie without a SameSite attribute</h3>
+    <span class="id">WG-COOKIE-NO-SAMESITE</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>sessionid=***; path=/</code></dd>    <dt>Fix</dt><dd>Set SameSite=Lax (or Strict) on cookies, so they are not sent with cross-site requests that could trigger actions on the user&#39;s behalf (CSRF). SameSite=None is only valid together with Secure.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.3.2</a>; OWASP Top 10 2025 A01:2025 Broken Access Control    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># nginx 1.19.3+ when proxying to the application:
+proxy_cookie_flags ~ secure httponly samesite=lax;
+# Better: set the flags where the cookie is created, in the application.</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># mod_headers; better: set the flags where the cookie is created, in the application.
+Header always edit Set-Cookie &#34;^((?!.*;\s*Secure).*)$&#34; &#34;$1; Secure&#34;
+Header always edit Set-Cookie &#34;^((?!.*;\s*HttpOnly).*)$&#34; &#34;$1; HttpOnly&#34;
+Header always edit Set-Cookie &#34;^((?!.*;\s*SameSite).*)$&#34; &#34;$1; SameSite=Lax&#34;</pre>
+  </details>
+</section>
+<section class="finding low">
+  <div class="head">
+    <span class="pill sev-low">low</span>
+    <h3>Response headers reveal the framework</h3>
+    <span class="id">WG-POWERED-BY</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>x-powered-by: PHP/7.4.3</code></dd>    <dt>Fix</dt><dd>Remove X-Powered-By, X-AspNet-Version, X-AspNetMvc-Version and X-Generator (e.g. Express: app.disable(&#39;x-powered-by&#39;); PHP: expose_php = Off; ASP.NET: enableVersionHeader=false).</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.6</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># When proxying to the application:
+proxy_hide_header X-Powered-By;
+proxy_hide_header X-AspNet-Version;
+proxy_hide_header X-AspNetMvc-Version;
+proxy_hide_header X-Generator;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>Header always unset X-Powered-By
+Header always unset X-AspNet-Version
+Header always unset X-AspNetMvc-Version
+Header always unset X-Generator
+# PHP itself: expose_php = Off in php.ini</pre>
+  </details>
+</section>
+<section class="finding low">
+  <div class="head">
+    <span class="pill sev-low">low</span>
+    <h3>Referrer-Policy missing</h3>
+    <span class="id">WG-REFERRER-POLICY</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>no Referrer-Policy header or &lt;meta name=referrer&gt;; browsers fall back to strict-origin-when-cross-origin</code></dd>    <dt>Fix</dt><dd>Send Referrer-Policy: strict-origin-when-cross-origin (or no-referrer) so full URLs, which can contain tokens or personal data, are not sent to other sites.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.4.5</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>add_header Referrer-Policy &#34;strict-origin-when-cross-origin&#34; always;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>Header always set Referrer-Policy &#34;strict-origin-when-cross-origin&#34;</pre>
+  </details>
+</section>
+<section class="finding low">
+  <div class="head">
+    <span class="pill sev-low">low</span>
+    <h3>Server header reveals the software version</h3>
+    <span class="id">WG-SERVER-VERSION</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>Server: nginx/1.27.5</code></dd>    <dt>Fix</dt><dd>Stop advertising versions (nginx: server_tokens off; Apache: ServerTokens Prod and ServerSignature Off), so attackers cannot match the server to known CVEs without effort. Keep the software patched either way.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md" rel="noreferrer noopener">OWASP ASVS 5.0 13.4.6</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># http { ... }
+server_tokens off;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>ServerTokens Prod
+ServerSignature Off</pre>
+  </details>
+</section>
+<section class="finding low">
+  <div class="head">
+    <span class="pill sev-low">low</span>
+    <h3>X-Content-Type-Options: nosniff missing</h3>
+    <span class="id">WG-XCTO-MISSING</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>no X-Content-Type-Options header</code></dd>    <dt>Fix</dt><dd>Send X-Content-Type-Options: nosniff on every response so browsers do not guess content types (e.g. run an uploaded text file as script).</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.4.4</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>add_header X-Content-Type-Options &#34;nosniff&#34; always;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>Header always set X-Content-Type-Options &#34;nosniff&#34;</pre>
+  </details>
+</section>
+<section class="finding info">
+  <div class="head">
+    <span class="pill sev-info">info</span>
+    <h3>Session-like cookie without a __Host- or __Secure- prefix</h3>
+    <span class="id">WG-COOKIE-NO-PREFIX</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>sessionid=***; path=/</code></dd>    <dt>Fix</dt><dd>Name session cookies __Host-&lt;name&gt; (with Secure, Path=/ and no Domain), so browsers refuse to let a subdomain or plain-HTTP page overwrite them.</dd>
+    <dt>References</dt>
+    <dd>
+<a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x12-V3-Web-Frontend-Security.md" rel="noreferrer noopener">OWASP ASVS 5.0 3.3.3</a>; OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre># Rename the cookie in the application: __Host-session=...; Path=/; Secure
+# (no Domain attribute). nginx cannot safely rename cookies for you.</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre># Rename the cookie in the application: __Host-session=...; Path=/; Secure
+# (no Domain attribute). Apache cannot safely rename cookies for you.</pre>
+  </details>
+</section>
+<section class="finding info">
+  <div class="head">
+    <span class="pill sev-info">info</span>
+    <h3>Permissions-Policy missing</h3>
+    <span class="id">WG-PERMISSIONS-POLICY</span>
+  </div>
+  <dl>
+    <dt>URL</dt><dd class="wrap"><code>http://172.29.0.20/</code></dd>
+<dt>Evidence</dt><dd class="wrap"><code>no Permissions-Policy header</code></dd>    <dt>Fix</dt><dd>Send a Permissions-Policy that turns off browser features the site does not use, e.g. camera=(), microphone=(), geolocation=(). Not an ASVS requirement; it limits what injected or third-party code can do.</dd>
+    <dt>References</dt>
+    <dd>
+OWASP Top 10 2025 A02:2025 Security Misconfiguration    </dd>
+  </dl>
+  <details>
+    <summary>nginx configuration</summary>
+    <pre>add_header Permissions-Policy &#34;camera=(), microphone=(), geolocation=(), payment=()&#34; always;</pre>
+  </details>
+  <details>
+    <summary>apache configuration</summary>
+    <pre>Header always set Permissions-Policy &#34;camera=(), microphone=(), geolocation=(), payment=()&#34;</pre>
+  </details>
+</section>
+
+<h2>Score breakdown</h2>
+<table>
+  <tr><th>Category</th><th>Points lost (at most 40 each)</th></tr>
+  <tr><td>cookies</td><td>11</td></tr>
+  <tr><td>disclosure</td><td>22</td></tr>
+  <tr><td>exposure</td><td>40</td></tr>
+  <tr><td>headers</td><td>29</td></tr>
+  <tr><td>tls</td><td>40</td></tr>
+  <tr><td>transport</td><td>15</td></tr>
+  <tr><td><b>Score</b></td><td><b>0/100, grade F</b></td></tr>
+</table>
+
+<h2>What WebGuard requested</h2>
+<table>
+  <tr><th>Request</th><th>Result</th></tr>
+    <tr>
+    <td class="wrap">page <code>http://172.29.0.20/</code></td>
+    <td>200 &middot; 481 bytes &middot; 12 ms</td>
+  </tr>
+
+  <tr>
+    <td class="wrap">missing page <code>http://172.29.0.20/webguard-f518ec760d794efa8ad1243d03c40bec</code></td>
+    <td>404 &middot; 467 bytes &middot; 11 ms</td>
+  </tr>
+  <tr>
+    <td class="wrap">probe <code>http://172.29.0.20/.git/HEAD</code></td>
+    <td>200 &middot; 21 bytes &middot; 4 ms</td>
+  </tr>
+  <tr>
+    <td class="wrap">probe <code>http://172.29.0.20/.env</code></td>
+    <td>200 &middot; 146 bytes &middot; 6 ms</td>
+  </tr>
+</table>
+
+<h2>Response headers</h2>
+<table>
+  <tr><td class="k">Server</td><td class="wrap"><code>nginx/1.27.5</code></td></tr>
+  <tr><td class="k">Date</td><td class="wrap"><code>Wed, 09 Dec 2026 11:16:25 GMT</code></td></tr>
+  <tr><td class="k">Content-Type</td><td class="wrap"><code>text/html</code></td></tr>
+  <tr><td class="k">Transfer-Encoding</td><td class="wrap"><code>chunked</code></td></tr>
+  <tr><td class="k">Connection</td><td class="wrap"><code>keep-alive</code></td></tr>
+  <tr><td class="k">X-Powered-By</td><td class="wrap"><code>PHP/7.4.3</code></td></tr>
+  <tr><td class="k">Set-Cookie</td><td class="wrap"><code>sessionid=***; Path=/</code></td></tr>
+</table>
+
+<h2>TLS: 172.29.0.20:443</h2>
+<table>
+  <tr><td class="k">Protocol, cipher</td><td>TLSv1.2, <code>ECDHE-RSA-AES256-GCM-SHA384</code></td></tr>
+  <tr><td class="k">Trusted</td><td><span class="bad">no</span> <span class="wrap">self-signed certificate</span></td></tr>
+  <tr><td class="k">Hostname matches</td><td><span class="bad">no</span></td></tr>
+  <tr><td class="k">Subject</td><td class="wrap">CN=weak.invalid</td></tr>
+  <tr><td class="k">Issuer</td><td class="wrap">CN=weak.invalid <span class="bad">(self-signed)</span></td></tr>
+  <tr><td class="k">Names (SAN)</td><td class="wrap">DNS:weak.invalid</td></tr>
+  <tr><td class="k">Valid</td><td>2026-12-09 to 2027-12-09</td></tr>
+  <tr><td class="k">Key, signature</td><td>RSA 1024 bits, sha256WithRSAEncryption</td></tr>
+  <tr><td class="k">TLSv1</td><td><span class="bad">accepted</span></td></tr>
+  <tr><td class="k">TLSv1.1</td><td><span class="bad">accepted</span></td></tr>
+</table>
+
+<footer>
+  WebGuard is a passive configuration scanner: it sends a fixed, small set of GET requests and TLS
+  handshakes, no attack payloads, and only to hosts in the scope file (172.29.0.0/24).
+  Results describe what this one page returned to WebGuard; other pages, other clients and other networks may
+  see something else. Cookie values and .env values are masked. Finished 2026-12-09 11:16:28 UTC.
+</footer>
+</main>
+</body>
+</html>

@@ -40,14 +40,14 @@ URL + flags + scope.yaml
 
 | Module | Responsibility | Network? |
 |---|---|---|
-| `cli.py` | Typer app: `scan`, `report` (JSON → HTML), `--version` | no |
+| `cli.py` | Typer app: `scan` (`--format json|html`, `--fail-on`, `--ca-file`), `report` (JSON → HTML), `findings` (catalogue as Markdown), `--version` | no |
 | `config.py` | Merge flags and defaults into a validated Pydantic `Config` | no |
 | `scope.py` | Load `scope.yaml`; match hostnames (exact, or `*.example.com` subdomains), IPs and CIDRs; resolve hostnames and require every address to be allowed when the scope lists only IPs/CIDRs for it | DNS only |
 | `fetch.py` | httpx client: manual redirects, per-hop scope check, request budget, delay, body cap; builds the `Observation` | yes |
 | `tlsprobe.py` | `ssl` handshake (no verification) to record what is served, a second verified pass for trust and hostname, and single-version handshakes for TLS 1.0/1.1; parses the leaf with `cryptography` | yes |
 | `checks/*.py` | One module per area; each exposes `check(obs) -> list[Finding]` | no |
 | `scoring.py` | Score and grade | no |
-| `remediation/` | Per finding ID: nginx and Apache snippets | no |
+| `remediation.py` | Per finding ID: nginx and Apache snippets | no |
 | `reporters/` | JSON (Pydantic), HTML (Jinja2, autoescape, single file) | no |
 | `models.py` | All data models | no |
 
@@ -151,6 +151,18 @@ The probe makes four handshakes, paced like HTTP requests: (1) inspect, with ver
 Python's `ssl` cannot verify at a chosen time, so an expired certificate also fails verification. The TLS checks report that as WG-TLS-EXPIRED only, not also as untrusted; a self-signed certificate is reported as WG-TLS-SELF-SIGNED instead of WG-TLS-UNTRUSTED.
 
 Which endpoint is probed: the HTTPS page the fetch ended on; else the HTTPS target; else, for a plain-HTTP site, port 443 of the same host (that is how WG-NO-HTTPS is decided). For an `https://` target on port 443 the `http://` twin is fetched too, to check that plain HTTP redirects; on other ports the matching HTTP port is unknown, so the report says "not tested".
+
+### Reports
+
+The JSON report is the Pydantic model serialized as is; its schema carries `schema_version` ("1.0"), is described in `docs/report-schema.md`, exported as `docs/report.schema.json`, and pinned by a golden test built from a fixed, hand-made observation. The HTML report is rendered from that same serialized data (`model_dump(mode="json")`), not from the in-memory objects, so every masking rule that applies to JSON applies to HTML too, and `webguard report saved.json` gives exactly the page `scan --format html` would have. The template is one file with inline CSS, autoescape on, no JavaScript and a CSP meta tag; site-supplied text is never turned into links.
+
+### Private CAs
+
+`--ca-file` adds PEM certificates to the system trust store for the verification handshake only (the inspect and legacy handshakes do not verify). It exists for internal sites and for the lab, whose hardened nginx has a certificate from a lab CA; without it the lab could not show a grade A.
+
+### Docker lab
+
+`lab/docker-compose.yml` runs three targets on an internal network (172.29.0.0/24, `internal: true`, nothing published): OWASP Juice Shop, a weak nginx (`nginx-weak.conf`, every misconfiguration WebGuard checks for: no headers, bare cookie, autoindex, served `.git/HEAD` and `.env` with fake values, a fake debug 404 page, `X-Powered-By`, versioned `Server`, a self-signed 1024-bit certificate for the wrong name, TLS 1.0/1.1) and a hardened nginx (`nginx-good.conf`, the remediation snippets applied). A one-shot `certs` service makes the lab CA and both certificates. The scanner runs as the WebGuard image on the same network, which also works on Docker Desktop, where container IPs are not reachable from the host. `pytest -m lab` drives those scanner runs and asserts the hardened site gets an A with only the info finding, the weak one triggers every expected ID, and Juice Shop's catch-all pages are not reported as exposed files.
 
 ### Scoring
 
