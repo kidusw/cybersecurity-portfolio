@@ -8,9 +8,10 @@ The catalogue grows with each milestone; docs/design.md lists the full v1.0 set.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from webguard.models import Finding, Reference, Severity
+from webguard.remediation import fixes_for
 
 _ASVS_CHAPTERS = {
     "3": "0x12-V3-Web-Frontend-Security.md",
@@ -51,6 +52,8 @@ class Spec:
     category: str
     remediation: str
     references: tuple[Reference, ...]
+    note: str = ""
+    """Caveat about the references, e.g. when ASVS has no exact requirement."""
 
     def finding(
         self,
@@ -70,10 +73,11 @@ class Spec:
             evidence=evidence[:512],
             remediation=self.remediation,
             references=self.references,
+            fixes=fixes_for(self.id),
         )
 
 
-_SPECS = (
+_SPECS: tuple[Spec, ...] = (
     # --- headers: HSTS -------------------------------------------------------
     Spec(
         "WG-HSTS-MISSING",
@@ -401,6 +405,30 @@ _SPECS = (
         (asvs("13.4.7"), asvs("13.3.1"), top10("A02")),
     ),
 )
+
+_NOTES = {
+    "WG-CSP-UNSAFE-INLINE": "ASVS 3.4.3 asks for nonces or hashes rather than naming "
+    "'unsafe-inline' itself.",
+    "WG-CSP-UNSAFE-EVAL": "ASVS 5.0 has no requirement naming 'unsafe-eval'; 3.4.3 is the "
+    "closest (a CSP that limits script execution).",
+    "WG-PERMISSIONS-POLICY": "No ASVS 5.0 requirement covers Permissions-Policy; reported "
+    "as information only.",
+    "WG-NO-HTTPS-REDIRECT": "ASVS 5.0 has no explicit redirect requirement; 12.2.1 requires "
+    "TLS for all external HTTP traffic with no unencrypted fallback.",
+    "WG-TLS-EXPIRED": "ASVS 5.0 does not name expiry; 12.2.2 requires publicly trusted "
+    "certificates, which an expired one is not.",
+    "WG-TLS-NOT-YET-VALID": "Covered by 12.2.2 (publicly trusted certificates).",
+    "WG-TLS-EXPIRING-SOON": "Early warning for 12.2.2; not a failure yet.",
+    "WG-TLS-HOSTNAME-MISMATCH": "ASVS 5.0 does not name hostname checks; 12.2.2 requires "
+    "certificates browsers trust for this site.",
+    "WG-SERVER-VERSION": "ASVS 13.4.6 speaks of backend component versions in general, not "
+    "the Server header specifically.",
+    "WG-POWERED-BY": "ASVS 13.4.6 speaks of backend component versions in general.",
+    "WG-ENV-EXPOSED": "ASVS 5.0 does not name .env; 13.4.7 (serve only intended file "
+    "types) and 13.3.1 (no secrets in deployed artifacts) are the closest.",
+}
+
+_SPECS = tuple(replace(s, note=_NOTES.get(s.id, "")) for s in _SPECS)
 
 CATALOG: dict[str, Spec] = {s.id: s for s in _SPECS}
 

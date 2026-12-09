@@ -12,16 +12,18 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
-from webguard import __version__, scanner
+from webguard import __version__, scanner, scoring
 from webguard.checks import run_all
 from webguard.config import DEFAULT_USER_AGENT, Config, TargetError, normalize_target
 from webguard.fetch import Fetcher
-from webguard.models import Fetch, Finding, Observation, ScanReport, ScopeSummary
+from webguard.models import Fetch, Finding, Observation, ScanReport, ScopeSummary, Score, Severity
+from webguard.reporters import findings_md
 from webguard.reporters import json as json_report
 from webguard.scope import OutOfScopeError, Resolver, Scope, ScopeError, system_resolve
 from webguard.tlsprobe import TLSProbe
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
+EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_UNREACHABLE = 3
 
@@ -84,6 +86,14 @@ def scan(
         typer.Option("--output", "-o", help="Write the report here instead of stdout."),
     ] = None,
     fmt: Annotated[Format, typer.Option("--format", help="Report format.")] = Format.json,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option(
+            "--fail-on",
+            case_sensitive=False,
+            help="Exit with code 1 if any finding is at least this severe (for CI).",
+        ),
+    ] = None,
 ) -> None:
     """Scan one URL and write a report. Nothing is sent to hosts outside the scope file."""
     try:
@@ -114,7 +124,9 @@ def scan(
         )
 
     findings = run_all(observation)
+    result = scoring.score(findings)
     _print_findings(findings)
+    _print_score(result)
     report = ScanReport(
         version=__version__,
         started_at=started,
@@ -123,10 +135,35 @@ def scan(
         scope=ScopeSummary(name=scope.name, allow=list(scope.entries)),
         observation=observation,
         findings=findings,
+        score=result,
     )
     json_report.write(report, output if output else sys.stdout)
     if output:
         typer.echo(f"report written to {output}", err=True)
+    if fail_on is not None:
+        failing = [f for f in findings if f.severity.rank <= fail_on.rank]
+        if failing:
+            typer.echo(
+                f"{len(failing)} finding(s) at or above {fail_on.value}: failing (--fail-on)",
+                err=True,
+            )
+            raise typer.Exit(EXIT_FINDINGS)
+
+
+@app.command()
+def findings(
+    output: Annotated[
+        Path | None,
+        typer.Option("-o", "--output", help="Write to this file (UTF-8) instead of stdout."),
+    ] = None,
+) -> None:
+    """Print the catalogue of every finding ID as Markdown (docs/findings.md)."""
+    text = findings_md.render()
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text, encoding="utf-8", newline="\n")
+        typer.echo(f"catalogue written to {output}", err=True)
 
 
 def make_probe(config: Config, pace: Callable[[], None]) -> TLSProbe:
@@ -194,3 +231,8 @@ def _unreachable_hint(error: str | None) -> str:
     if error.startswith(("ReadTimeout", "WriteTimeout", "PoolTimeout")):
         return "\n  The server is too slow to answer; try a larger --timeout."
     return ""
+
+
+def _print_score(result: Score) -> None:
+    note = " (capped at F by a critical finding)" if result.capped_by_critical else ""
+    typer.echo(f"\nScore: {result.score}/100, grade {result.grade}{note}", err=True)

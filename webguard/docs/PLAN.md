@@ -96,7 +96,7 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 
 ## v1.0 checklist
 
-- [ ] Typer CLI (`scan` done in milestone 1; `report` and `--fail-on` follow)
+- [ ] Typer CLI (`scan`, `--fail-on` and `findings` done; `report` follows in milestone 6)
 - [x] Scope file enforcement (target and every redirect hop)
 - [x] HTTP client with redirect chain, budget, delay and body cap
 - [x] Security header analysis (HSTS, CSP, XCTO, framing, Referrer-Policy, Permissions-Policy)
@@ -104,8 +104,8 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 - [x] TLS certificate and protocol checks
 - [x] HTTP→HTTPS redirect check
 - [x] Information disclosure and exposed-file checks
-- [ ] 0–100 score and A–F grade
-- [ ] nginx and Apache remediation snippets
+- [x] 0–100 score and A–F grade
+- [x] nginx and Apache remediation snippets
 - [ ] JSON and HTML reports
 - [ ] Unit tests (respx, in-test certificates) + opt-in lab integration tests
 - [ ] Docker lab (Juice Shop, weak nginx, good nginx)

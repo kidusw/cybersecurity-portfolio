@@ -48,6 +48,8 @@ class Finding(BaseModel):
     evidence: str = ""
     remediation: str = ""
     references: tuple[Reference, ...] = ()
+    fixes: dict[str, str] = Field(default_factory=dict)
+    """Configuration snippets by server ("nginx", "apache")."""
 
 
 def mask_set_cookie(value: str) -> str:
@@ -176,6 +178,17 @@ class ScopeSummary(BaseModel):
     allow: list[str]
 
 
+class Score(BaseModel):
+    """0-100 score and A-F grade; see scoring.py for the rules."""
+
+    score: int
+    grade: str
+    deductions: dict[str, int] = Field(default_factory=dict)
+    """Points lost per category, after the per-category cap."""
+    capped_by_critical: bool = False
+    """True when a critical finding forced the grade to F."""
+
+
 class ScanReport(BaseModel):
     """Top-level report document (schema stabilised in milestone 6)."""
 
@@ -187,3 +200,4 @@ class ScanReport(BaseModel):
     scope: ScopeSummary
     observation: Observation
     findings: list[Finding] = Field(default_factory=list)
+    score: Score | None = None

@@ -2,7 +2,7 @@
 
 Passive web security configuration scanner, written in Python. WebGuard fetches a site the way a browser would, inspects its security headers, cookies, redirects and TLS certificate, checks two well-known exposed files, and grades the result from A to F, with remediation advice and OWASP ASVS 5.0 references for every finding.
 
-> **Status: in development (milestone 4: all v1.0 checks are in; scoring, remediation snippets and HTML reports still to come).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 5: all v1.0 checks, scoring and fix snippets are in; the HTML report and Docker lab are still to come).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Responsible use
 
@@ -28,11 +28,18 @@ Checks so far:
 - **Disclosure:** version numbers in `Server` / `X-Powered-By`-style headers, directory listings, and stack traces or debug pages (using one request to a random path that should not exist).
 - **Exposed files:** one request each to `/.git/HEAD` and `/.env`. The content must really match (sites that answer every path with their home page are not flagged), and `.env` values are masked.
 
-Requests per scan: the page and its redirects, the `http://` version of an `https://` target, one random missing page, `/.git/HEAD` and `/.env`, plus four TLS handshakes. No crawling, no attack payloads. Each finding has an ID, severity, evidence, remediation and OWASP ASVS 5.0 / Top 10 2025 references. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`.
+Every scan ends with a 0–100 score and an A–F grade (any critical finding means F), and every finding comes with nginx and Apache configuration snippets that fix it. The full list of finding IDs, with severities, references and snippets, is in [docs/findings.md](docs/findings.md).
+
+Requests per scan: the page and its redirects, the `http://` version of an `https://` target, one random missing page, `/.git/HEAD` and `/.env`, plus four TLS handshakes. No crawling, no attack payloads. Each finding has an ID, severity, evidence, remediation and OWASP ASVS 5.0 / Top 10 2025 references. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`, and `--fail-on <severity>` to fail a CI job when any finding is at least that severe:
+
+```powershell
+uv run webguard scan https://staging.example.test --fail-on high -o report.json
+```
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Scan finished |
+| 1 | `--fail-on` threshold met (the report is still written) |
 | 2 | Usage or scope error; nothing was sent |
 | 3 | Target unreachable |
 

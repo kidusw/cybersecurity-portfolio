@@ -195,3 +195,53 @@ def test_scan_clean_site(mock: respx.MockRouter, scope_file: Path) -> None:
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["findings"] == []
     assert "No findings." in result.stderr
+
+
+def test_scan_reports_score_and_fixes(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").respond(200, headers={"Server": "nginx/1.27.5"})
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    score = report["score"]
+    assert 0 <= score["score"] < 100
+    assert score["grade"] in "ABCDF"
+    assert f"Score: {score['score']}/100, grade {score['grade']}" in result.stderr
+    server = next(f for f in report["findings"] if f["id"] == "WG-SERVER-VERSION")
+    assert server["fixes"]["nginx"].endswith("server_tokens off;")
+    assert "ServerTokens Prod" in server["fixes"]["apache"]
+
+
+@pytest.mark.parametrize(
+    ("fail_on", "code"),
+    [("high", 1), ("HIGH", 1), ("medium", 1), ("critical", 0)],
+)
+def test_fail_on(mock: respx.MockRouter, scope_file: Path, fail_on: str, code: int) -> None:
+    mock.get("https://site.test/").respond(200)  # no CSP: a high finding, nothing critical
+    result = runner.invoke(
+        app, ["scan", "https://site.test/", "-s", str(scope_file), "--fail-on", fail_on]
+    )
+    assert result.exit_code == code, result.output
+    assert ("failing (--fail-on)" in result.stderr) == (code == 1)
+    assert json.loads(result.stdout)["findings"]  # the report is still written
+
+
+def test_fail_on_rejects_unknown_severity(mock: respx.MockRouter, scope_file: Path) -> None:
+    result = runner.invoke(
+        app, ["scan", "https://site.test/", "-s", str(scope_file), "--fail-on", "severe"]
+    )
+    assert result.exit_code == 2
+    assert not mock.calls
+
+
+def test_findings_command_prints_catalogue() -> None:
+    result = runner.invoke(app, ["findings"])
+    assert result.exit_code == 0
+    assert result.stdout.startswith("# WebGuard finding catalogue")
+
+
+def test_findings_command_writes_file(tmp_path: Path) -> None:
+    out = tmp_path / "findings.md"
+    result = runner.invoke(app, ["findings", "-o", str(out)])
+    assert result.exit_code == 0
+    assert b"\r\n" not in out.read_bytes()
+    assert out.read_text(encoding="utf-8").startswith("# WebGuard finding catalogue")

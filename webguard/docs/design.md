@@ -154,7 +154,11 @@ Which endpoint is probed: the HTTPS page the fetch ended on; else the HTTPS targ
 
 ### Scoring
 
-Start at 100, subtract per finding: critical 40, high 15, medium 8, low 3, info 0. Each check area (headers, cookies, TLS, transport, disclosure, exposure) loses at most 40 points so one noisy area cannot zero the score alone. Grade: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F < 60; any critical finding caps the grade at F regardless of score. Weights live in one table in `scoring.py` and are tested; they may be tuned in milestone 5 against the lab before v1.0 freezes them.
+Start at 100, subtract per finding: critical 40, high 15, medium 8, low 3, info 0. Each check area (headers, cookies, TLS, transport, disclosure, exposure) loses at most 40 points so one noisy area cannot zero the score alone. Grade: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F < 60; any critical finding caps the grade at F regardless of score. Weights live in one table in `scoring.py` and are tested. The JSON report carries `score`, `grade`, the points lost per category after the cap, and `capped_by_critical` (true when a critical finding forced an F the score alone would not have given).
+
+### Remediation snippets
+
+`remediation.py` holds an nginx and an Apache httpd snippet for every finding ID (a test fails if one is missing), and each finding in the report carries them as `fixes`. They are starting points to adapt: CSP sources, certificate paths and cookie names depend on the site. Where the fix is not web-server configuration (renewing a certificate, turning off a framework's debug mode), the snippet says what to do in a comment. `docs/findings.md` is generated from the catalogue and the snippets with `webguard findings -o docs/findings.md`, and a test fails when it is out of date.
 
 ## Dependencies
 
