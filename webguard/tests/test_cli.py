@@ -118,4 +118,45 @@ def test_scan_unreachable(mock: respx.MockRouter, scope_file: Path) -> None:
     result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
     assert result.exit_code == cli.EXIT_UNREACHABLE
     assert "unreachable: ConnectError: refused" in result.stderr
+    assert "Is it running?" in result.stderr
     assert result.stdout == ""
+
+
+def test_scan_server_not_ready_hint(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").mock(
+        side_effect=httpx.RemoteProtocolError("Server disconnected without sending a response.")
+    )
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == cli.EXIT_UNREACHABLE
+    assert "wait until it is ready" in result.stderr
+
+
+def test_scan_reports_header_findings(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").respond(200, headers={"Content-Type": "text/html"})
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == 0, result.output
+    found = [f["id"] for f in json.loads(result.stdout)["findings"]]
+    assert found[0] == "WG-CSP-MISSING"  # high severity first
+    assert "WG-HSTS-MISSING" in found
+    assert "Findings (6):" in result.stderr
+    assert "HIGH" in result.stderr
+
+
+def test_scan_clean_site(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").respond(
+        200,
+        headers=[
+            ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
+            (
+                "Content-Security-Policy",
+                "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            ),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "no-referrer"),
+            ("Permissions-Policy", "camera=()"),
+        ],
+    )
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["findings"] == []
+    assert "No findings." in result.stderr

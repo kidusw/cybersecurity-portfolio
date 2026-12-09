@@ -70,17 +70,18 @@ IDs are stable: they appear in JSON, may be used in CI allow-lists, and are neve
 | ID | Severity | Condition | ASVS 5.0 | Top 10 2025 |
 |---|---|---|---|---|
 | WG-HSTS-MISSING | high | HTTPS response without Strict-Transport-Security | 3.4.1 | A04 |
-| WG-HSTS-SHORT | medium | `max-age` < 31536000 | 3.4.1 | A04 |
+| WG-HSTS-SHORT | medium | `max-age` < 31536000; high when `max-age` is missing or invalid, because browsers then ignore the header | 3.4.1 | A04 |
 | WG-HSTS-NO-SUBDOMAINS | low | no `includeSubDomains` | 3.4.1 (L2) | A04 |
 | WG-CSP-MISSING | high | no Content-Security-Policy (report-only alone counts as missing, plus info note) | 3.4.3 | A02 |
+| WG-CSP-NO-SCRIPT-SRC | medium | a policy exists but no policy has `script-src` or `default-src`, so scripts are unrestricted | 3.4.3 | A02 |
 | WG-CSP-UNSAFE-INLINE | medium | `script-src`/`default-src` allows `'unsafe-inline'` without a nonce or hash | 3.4.3 | A02 |
 | WG-CSP-UNSAFE-EVAL | medium | `'unsafe-eval'` in script sources | 3.4.3 | A02 |
 | WG-CSP-WILDCARD | medium | `*`, `http:`, `https:` or `data:` as a script source | 3.4.3 | A02 |
 | WG-CSP-NO-OBJECT-SRC | low | `object-src` not `'none'` (directly or via `default-src`) | 3.4.3 | A02 |
 | WG-CSP-NO-BASE-URI | low | `base-uri` missing | 3.4.3 | A02 |
 | WG-XCTO-MISSING | low | no `X-Content-Type-Options: nosniff` | 3.4.4 | A02 |
-| WG-FRAMING | medium | neither CSP `frame-ancestors` nor X-Frame-Options; info if only XFO | 3.4.6 | A02 |
-| WG-REFERRER-POLICY | low | missing, or `unsafe-url` / `no-referrer-when-downgrade` | 3.4.5 | A02 |
+| WG-FRAMING | medium | neither CSP `frame-ancestors` nor a valid X-Frame-Options, or `frame-ancestors` allows any site; info if only X-Frame-Options (ASVS 3.4.6 calls it obsolete) | 3.4.6 | A02 |
+| WG-REFERRER-POLICY | low | missing or `no-referrer-when-downgrade`; medium for `unsafe-url` | 3.4.5 | A02 |
 | WG-PERMISSIONS-POLICY | info | no Permissions-Policy (no ASVS requirement; best practice) | — | A02 |
 | WG-COOKIE-NO-SECURE | medium | cookie set over HTTPS without `Secure` | 3.3.1 | A04 |
 | WG-COOKIE-NO-HTTPONLY | medium | session-like cookie without `HttpOnly` | 3.3.4 | A02 |
@@ -107,6 +108,14 @@ IDs are stable: they appear in JSON, may be used in CI allow-lists, and are neve
 Severity reasoning: *critical* means an attacker gets something immediately (source, secrets, plaintext traffic); *high* removes a primary defence; *medium* weakens one; *low* is hardening; *info* is advice that never costs points.
 
 ## Key decisions
+
+### How the header checks read policies
+
+- Checks run on the last response received (the final page, or a redirect WebGuard declined to follow). HSTS is only checked on HTTPS responses, because browsers ignore it over HTTP.
+- **CSP:** policies come from every `Content-Security-Policy` header (several headers and comma-separated policies are all enforced) and from `<meta http-equiv>` tags in the HTML `<head>`. Because the browser enforces all of them, a script weakness is reported only if *every* policy has it. CSP Level 3 rules are applied: a nonce or hash makes browsers ignore `'unsafe-inline'`, `'strict-dynamic'` with a nonce makes them ignore host and scheme sources, `script-src` falls back to `default-src`, `base-uri` does not. `Content-Security-Policy-Report-Only` blocks nothing, so it does not count as a policy.
+- **Framing:** only `frame-ancestors` in a CSP *header* counts (browsers ignore it in `<meta>`); X-Frame-Options alone is an info finding because ASVS 5.0 calls it obsolete; `ALLOW-FROM` is unsupported and counts as missing.
+- **Referrer-Policy:** like browsers, the last recognised token across all header values and `<meta name="referrer">` tags wins.
+- Every finding comes from `checks/catalog.py`, which holds the title, default severity, remediation text and references for each ID, so a check cannot report a finding without them.
 
 ### Passive by construction
 

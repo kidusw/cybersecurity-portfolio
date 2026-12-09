@@ -12,9 +12,10 @@ import typer
 from pydantic import ValidationError
 
 from webguard import __version__
+from webguard.checks import run_all
 from webguard.config import DEFAULT_USER_AGENT, Config, TargetError, normalize_target
 from webguard.fetch import Fetcher
-from webguard.models import Fetch, Observation, ScanReport, ScopeSummary
+from webguard.models import Fetch, Finding, Observation, ScanReport, ScopeSummary
 from webguard.reporters import json as json_report
 from webguard.scope import OutOfScopeError, Resolver, Scope, ScopeError, system_resolve
 
@@ -104,15 +105,22 @@ def scan(
 
     _print_summary(page)
     if page.response is None:
-        raise _fail(f"{target} is unreachable: {page.error}", EXIT_UNREACHABLE)
+        raise _fail(
+            f"{target} is unreachable: {page.error}{_unreachable_hint(page.error)}",
+            EXIT_UNREACHABLE,
+        )
 
+    observation = Observation(target=str(target), page=page, requests_made=requests_made)
+    findings = run_all(observation)
+    _print_findings(findings)
     report = ScanReport(
         version=__version__,
         started_at=started,
         finished_at=finished,
         target=str(target),
         scope=ScopeSummary(name=scope.name, allow=list(scope.entries)),
-        observation=Observation(target=str(target), page=page, requests_made=requests_made),
+        observation=observation,
+        findings=findings,
     )
     json_report.write(report, output if output else sys.stdout)
     if output:
@@ -131,3 +139,30 @@ def _print_summary(page: Fetch) -> None:
         typer.echo(f"{resp.status} {resp.url}  ({size}, {resp.elapsed_ms} ms)", err=True)
     if page.error:
         typer.echo(f"error: {page.error}", err=True)
+
+
+def _print_findings(findings: list[Finding]) -> None:
+    if not findings:
+        typer.echo("\nNo findings.", err=True)
+        return
+    typer.echo(f"\nFindings ({len(findings)}):", err=True)
+    width = max(len(f.severity) for f in findings)
+    for f in findings:
+        typer.echo(f"  {f.severity.upper():<{width}}  {f.id:<24} {f.title}", err=True)
+
+
+def _unreachable_hint(error: str | None) -> str:
+    """A next step for the common ways a first request fails."""
+    if error is None:
+        return ""
+    if error.startswith("RemoteProtocolError"):
+        return (
+            "\n  The port accepted the connection but nothing answered. If the site was just"
+            " started (e.g. a Docker container), wait until it is ready and try again; also"
+            " check http vs https."
+        )
+    if error.startswith(("ConnectError", "ConnectTimeout")):
+        return "\n  Nothing is listening there, or a firewall drops the connection. Is it running?"
+    if error.startswith(("ReadTimeout", "WriteTimeout", "PoolTimeout")):
+        return "\n  The server is too slow to answer; try a larger --timeout."
+    return ""

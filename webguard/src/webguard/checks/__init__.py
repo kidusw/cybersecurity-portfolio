@@ -1,1 +1,19 @@
-"""Checks: pure functions from an Observation to a list of Findings (milestones 2-4)."""
+"""Checks: pure functions from an Observation to a list of Findings.
+
+Each module exposes ``check(obs) -> list[Finding]``. `run_all` runs every
+module and returns the findings most severe first.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from webguard.checks import headers
+from webguard.models import Finding, Observation
+
+CHECKS: tuple[Callable[[Observation], list[Finding]], ...] = (headers.check,)
+
+
+def run_all(obs: Observation) -> list[Finding]:
+    findings = [f for check in CHECKS for f in check(obs)]
+    return sorted(findings, key=lambda f: (f.severity.rank, f.id, f.url))

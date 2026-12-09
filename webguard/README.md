@@ -2,7 +2,7 @@
 
 Passive web security configuration scanner, written in Python. WebGuard fetches a site the way a browser would, inspects its security headers, cookies, redirects and TLS certificate, checks two well-known exposed files, and grades the result from A to F, with remediation advice and OWASP ASVS 5.0 references for every finding.
 
-> **Status: in development (milestone 1: CLI, scope enforcement and HTTP client; no checks yet).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 2: CLI, scope enforcement, HTTP client and security header checks).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Responsible use
 
@@ -17,7 +17,9 @@ copy configs\scope.example.yaml scope.yaml   # then list only sites you may test
 uv run webguard scan http://localhost:3000/ -s scope.yaml -o reports\local.json
 ```
 
-The redirect chain and final response go to the terminal (stderr); the JSON report goes to stdout or `-o`. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`.
+The redirect chain, final response and findings (most severe first) go to the terminal (stderr); the JSON report goes to stdout or `-o`.
+
+Checks so far: HSTS, Content-Security-Policy (including `<meta>` policies), X-Content-Type-Options, clickjacking protection, Referrer-Policy and Permissions-Policy. Each finding has an ID, severity, evidence, remediation and OWASP ASVS 5.0 / Top 10 2025 references. Options: `--timeout` (10 s per request), `--delay` (0.5 s between requests), `--user-agent`.
 
 | Exit code | Meaning |
 |---|---|

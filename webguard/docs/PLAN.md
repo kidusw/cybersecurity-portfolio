@@ -99,7 +99,7 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 - [ ] Typer CLI (`scan` done in milestone 1; `report` and `--fail-on` follow)
 - [x] Scope file enforcement (target and every redirect hop)
 - [x] HTTP client with redirect chain, budget, delay and body cap
-- [ ] Security header analysis (HSTS, CSP, XCTO, framing, Referrer-Policy, Permissions-Policy)
+- [x] Security header analysis (HSTS, CSP, XCTO, framing, Referrer-Policy, Permissions-Policy)
 - [ ] Cookie flag analysis
 - [ ] TLS certificate and protocol checks
 - [ ] HTTP→HTTPS redirect check
