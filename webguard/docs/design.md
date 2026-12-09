@@ -98,12 +98,12 @@ IDs are stable: they appear in JSON, may be used in CI allow-lists, and are neve
 | WG-TLS-LEGACY-PROTOCOL | medium | TLS 1.0 or 1.1 accepted | 12.1.1 | A04 |
 | WG-TLS-WEAK-KEY | medium | RSA < 2048 bits, EC < 256 bits | 12.1.2 | A04 |
 | WG-TLS-WEAK-SIGNATURE | medium | SHA-1 or MD5 certificate signature | 12.1.2 | A04 |
-| WG-SERVER-VERSION | low | `Server` header with a version number (info without one) | 13.4.6 | A02 |
-| WG-POWERED-BY | low | `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version` present | 13.4.6 | A02 |
-| WG-DIRECTORY-LISTING | medium | autoindex page among fetched responses | 13.4.3 | A02 |
+| WG-SERVER-VERSION | low | `Server` header with a version number on any fetched response, including the error page (info without one) | 13.4.6 | A02 |
+| WG-POWERED-BY | low | `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version` or `X-Generator` present | 13.4.6 | A02 |
+| WG-DIRECTORY-LISTING | medium | autoindex page (Apache/nginx "Index of /", Python http.server, IIS, Tomcat) among fetched 200 responses | 13.4.3 | A02 |
 | WG-GIT-EXPOSED | critical | `/.git/HEAD` returns `ref: refs/…` or a 40/64-hex object id | 13.4.1 | A02 |
 | WG-ENV-EXPOSED | critical | `/.env` returns ≥ 2 `KEY=value` lines and is not HTML; values masked in evidence | 13.4.7, 13.3.1 | A02 |
-| WG-VERBOSE-ERROR | medium | stack trace / framework debug page signatures in an error response | 16.5.1, 13.4.2 | A10 |
+| WG-VERBOSE-ERROR | medium | stack trace or debug page signatures (Python, Django, Werkzeug, Java, ASP.NET, PHP, Laravel, Rails, Node.js, SQL errors) in any fetched response | 16.5.1, 13.4.2 | A10 |
 
 Severity reasoning: *critical* means an attacker gets something immediately (source, secrets, plaintext traffic); *high* removes a primary defence; *medium* weakens one; *low* is hardening; *info* is advice that never costs points.
 
@@ -136,11 +136,11 @@ One httpx detail: even with `follow_redirects=False` it pre-builds the next requ
 
 ### Avoiding soft-404 false positives
 
-Many sites answer every path with `200` and an HTML shell. Exposure checks therefore validate content, not status: `/.git/HEAD` must look like a git ref, `/.env` must look like dotenv lines and not like HTML, and both are compared against the missing-page baseline (same length and same body hash as the UUID page → not exposed).
+Many sites answer every path with `200` and an HTML shell (OWASP Juice Shop does exactly this). Exposure checks therefore validate content, not status: the 200 must come from the probed path itself (not a redirect target); `/.git/HEAD` must be a git ref or object id; `/.env` must hold at least two `KEY=value` lines and not look like HTML; and a body identical (SHA-256) to the random missing page's is never a finding. Disclosure checks only read responses WebGuard already has (page, missing page, probes): nothing extra is requested to hunt for listings or errors.
 
 ### Secrets never reach a report
 
-Cookie values are replaced by `***` everywhere a report could show them: in cookie finding evidence and in the recorded `Set-Cookie` response headers (masked when the report is serialized; checks still see the real header in memory). If `/.env` is exposed, evidence lists key names only (`DB_PASSWORD=****`). Body excerpts are capped at 256 characters, control characters stripped, and HTML-escaped by Jinja2 autoescape in the HTML report. The HTML report carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` as a meta tag and contains no JavaScript, since it embeds text chosen by the scanned site.
+Cookie values are replaced by `***` everywhere a report could show them: in cookie finding evidence and in the recorded `Set-Cookie` response headers (masked when the report is serialized; checks still see the real header in memory). If `/.env` is exposed, evidence lists key names only (`DB_PASSWORD=****`), and the `/.env` probe's stored body excerpt is redacted the same way before it can reach a report. Body excerpts are capped at 256 characters, control characters stripped, and HTML-escaped by Jinja2 autoescape in the HTML report. The HTML report carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` as a meta tag and contains no JavaScript, since it embeds text chosen by the scanned site.
 
 ### TLS inspected separately from HTTP
 

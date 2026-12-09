@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from webguard.checks import cookies, headers, tls, transport
+from webguard.checks import cookies, disclosure, exposure, headers, tls, transport
 from webguard.models import Finding, Observation
 
 CHECKS: tuple[Callable[[Observation], list[Finding]], ...] = (
@@ -16,6 +16,8 @@ CHECKS: tuple[Callable[[Observation], list[Finding]], ...] = (
     cookies.check,
     transport.check,
     tls.check,
+    disclosure.check,
+    exposure.check,
 )
 
 

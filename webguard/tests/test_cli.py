@@ -66,6 +66,10 @@ def scope_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def mock() -> Iterator[respx.MockRouter]:
     with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
+        # The fixed probes (missing page, /.git/HEAD, /.env) find nothing unless a test says so.
+        router.get(url__regex=r"/(webguard-[0-9a-f]{32}|\.git/HEAD|\.env)$", name="probes").respond(
+            404
+        )
         # Plain HTTP redirects to HTTPS unless a test says otherwise.
         router.get("http://site.test/").mock(
             return_value=httpx.Response(301, headers={"Location": "https://site.test/"})
@@ -89,7 +93,7 @@ def test_scan_writes_json_report_to_stdout(mock: respx.MockRouter, scope_file: P
     assert page["response"]["status"] == 200
     assert ["Server", "nginx"] in page["response"]["headers"]
     assert "body" not in page["response"]
-    assert report["observation"]["requests_made"] == 2
+    assert report["observation"]["requests_made"] == 5  # page (2 hops) + 3 probes
     assert "301 http://site.test/ -> https://site.test/" in result.stderr
 
 

@@ -341,6 +341,65 @@ _SPECS = (
         "Reissue the certificate with a SHA-256 (or stronger) signature.",
         (asvs("12.1.2"), top10("A04")),
     ),
+    # --- disclosure ------------------------------------------------------------
+    Spec(
+        "WG-SERVER-VERSION",
+        "Server header reveals the software version",
+        Severity.LOW,
+        "disclosure",
+        "Stop advertising versions (nginx: server_tokens off; Apache: ServerTokens Prod "
+        "and ServerSignature Off), so attackers cannot match the server to known CVEs "
+        "without effort. Keep the software patched either way.",
+        (asvs("13.4.6"), top10("A02")),
+    ),
+    Spec(
+        "WG-POWERED-BY",
+        "Response headers reveal the framework",
+        Severity.LOW,
+        "disclosure",
+        "Remove X-Powered-By, X-AspNet-Version, X-AspNetMvc-Version and X-Generator "
+        "(e.g. Express: app.disable('x-powered-by'); PHP: expose_php = Off; "
+        "ASP.NET: enableVersionHeader=false).",
+        (asvs("13.4.6"), top10("A02")),
+    ),
+    Spec(
+        "WG-DIRECTORY-LISTING",
+        "Directory listing is enabled",
+        Severity.MEDIUM,
+        "disclosure",
+        "Turn off automatic directory indexes (nginx: autoindex off; Apache: "
+        "Options -Indexes) so backups, uploads and source files cannot be browsed.",
+        (asvs("13.4.3"), top10("A02")),
+    ),
+    Spec(
+        "WG-VERBOSE-ERROR",
+        "Error page shows a stack trace or debug output",
+        Severity.MEDIUM,
+        "disclosure",
+        "Turn off debug mode in production and return a generic error page; log the "
+        "details server-side instead.",
+        (asvs("16.5.1"), asvs("13.4.2"), top10("A10")),
+    ),
+    # --- exposure --------------------------------------------------------------
+    Spec(
+        "WG-GIT-EXPOSED",
+        "Git repository is downloadable (/.git/)",
+        Severity.CRITICAL,
+        "exposure",
+        "Remove .git from the web root, or block it (nginx: location ~ /\\.git { deny all; }; "
+        "Apache: RedirectMatch 404 /\\.git). Anyone can rebuild the source code, history and "
+        "any committed secrets from it; rotate those secrets.",
+        (asvs("13.4.1"), top10("A02")),
+    ),
+    Spec(
+        "WG-ENV-EXPOSED",
+        "Environment file is downloadable (/.env)",
+        Severity.CRITICAL,
+        "exposure",
+        "Remove .env from the web root and block dotfiles at the web server. Treat every "
+        "value in it as leaked: rotate passwords, API keys and signing keys now.",
+        (asvs("13.4.7"), asvs("13.3.1"), top10("A02")),
+    ),
 )
 
 CATALOG: dict[str, Spec] = {s.id: s for s in _SPECS}

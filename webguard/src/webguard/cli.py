@@ -154,6 +154,10 @@ def _print_summary(obs: Observation) -> None:
         _print_fetch(obs.http_twin, label="[http] ")
     elif obs.http_twin_note:
         typer.echo(f"[http] {obs.http_twin_note}", err=True)
+    probes = ([obs.missing_page] if obs.missing_page else []) + list(obs.probes.values())
+    for probe in probes:
+        result = probe.response.status if probe.response else probe.error
+        typer.echo(f"[probe] {probe.requested_url} -> {result}", err=True)
     tls = obs.tls
     if tls is not None:
         where = f"{tls.host}:{tls.port}"

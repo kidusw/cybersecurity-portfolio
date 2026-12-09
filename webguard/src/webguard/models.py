@@ -163,6 +163,10 @@ class Observation(BaseModel):
     http_twin_note: str | None = None
     """Why there is no http_twin (e.g. non-default port)."""
     tls: TLSInfo | None = None
+    missing_page: Fetch | None = None
+    """A random path that should not exist: baseline for soft-404s and error pages."""
+    probes: dict[str, Fetch] = Field(default_factory=dict)
+    """Fixed exposure probes by path ("/.git/HEAD", "/.env")."""
     requests_made: int
     tls_handshakes: int = 0
 

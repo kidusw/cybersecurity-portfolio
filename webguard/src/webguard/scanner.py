@@ -8,16 +8,36 @@ scope-checked redirects), so WebGuard cannot be steered into crawling:
    whether plain HTTP redirects to HTTPS.
 3. TLS probe of the HTTPS endpoint: where the page ended up, or the target,
    or, for a plain-HTTP site, port 443 of the same host.
+4. On the origin the page ended up on: one random path that should not
+   exist (error-page and soft-404 baseline), then ``/.git/HEAD`` and ``/.env``.
 """
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
 
+from webguard.checks.exposure import redact_dotenv
 from webguard.fetch import Fetcher
-from webguard.models import Observation, TLSInfo
+from webguard.models import Fetch, Observation, TLSInfo
 from webguard.scope import OutOfScopeError, Resolver, Scope
 from webguard.tlsprobe import TLSProbe
+
+EXPOSURE_PROBES = ("/.git/HEAD", "/.env")
+
+
+def origin(target: httpx.URL, final_url: str | None) -> httpx.URL:
+    """scheme://host[:port]/ of where the page ended up (or of the target)."""
+    base = httpx.URL(final_url) if final_url else target
+    return httpx.URL(scheme=base.scheme, host=base.host, port=base.port, path="/")
+
+
+def _redact(fetch: Fetch) -> Fetch:
+    """An exposed .env must not leak its values through the stored excerpt."""
+    if fetch.response is not None:
+        fetch.response.body_excerpt = redact_dotenv(fetch.response.body_excerpt)
+    return fetch
 
 
 def https_endpoint(target: httpx.URL, final_url: str | None) -> tuple[str, int]:
@@ -59,6 +79,12 @@ def collect(
         obs.tls = TLSInfo(host=host, port=port, error=f"not probed: {err}")
     else:
         obs.tls = probe.inspect(host, port)
+
+    base = origin(target, page.final_url)
+    obs.missing_page = fetcher.get(base.join(f"/webguard-{uuid.uuid4().hex}"))
+    for path in EXPOSURE_PROBES:
+        fetched = fetcher.get(base.join(path))
+        obs.probes[path] = _redact(fetched) if path == "/.env" else fetched
 
     obs.requests_made = fetcher.requests_made
     obs.tls_handshakes = probe.handshakes

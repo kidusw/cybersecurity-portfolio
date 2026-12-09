@@ -103,7 +103,7 @@ WebGuard runs in a container on the same network, so scans never leave the machi
 - [x] Cookie flag analysis
 - [x] TLS certificate and protocol checks
 - [x] HTTP→HTTPS redirect check
-- [ ] Information disclosure and exposed-file checks
+- [x] Information disclosure and exposed-file checks
 - [ ] 0–100 score and A–F grade
 - [ ] nginx and Apache remediation snippets
 - [ ] JSON and HTML reports
