@@ -72,3 +72,20 @@ def test_progress_bar_only_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> Non
         update(512, 1024)
         update(1024, 1024)
     assert "Reading" in out.getvalue()
+
+
+def test_analyze_shows_protocols_and_top_talkers() -> None:
+    result = runner.invoke(app, ["analyze", str(TESTDATA / "mixed.pcap"), "--top", "2"])
+    assert result.exit_code == 0, result.output
+    assert "Protocols" in result.stdout
+    assert "icmp" in result.stdout
+    assert "Top talkers" in result.stdout
+    assert "192.0.2.10" in result.stdout
+    assert "198.51.100.20" in result.stdout
+    assert "192.0.2.53 " not in result.stdout  # third by bytes, cut by --top 2
+
+
+def test_analyze_lists_malformed_reasons() -> None:
+    result = runner.invoke(app, ["analyze", str(TESTDATA / "malformed.pcap")])
+    assert "1 x ipv4 header cut short" in result.stdout
+    assert "malformed" in result.stdout  # as a row in the protocol table

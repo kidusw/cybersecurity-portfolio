@@ -16,13 +16,15 @@ This document describes how PacketScope is built and why. The plan and milestone
 capture.pcap(ng)
    │
    ▼
-reader.read(path) ── Scapy PcapReader, one packet at a time ──► (index, Packet) or Malformed
-   │                                                              (counted, not fatal)
+reader.read(path) ── Scapy RawPcapReader, one record at a time ──► RawPacket (ts_ns, wirelen,
+   │                                                                   linktype, bytes)
    ▼
-extract.packet_meta(pkt) ──► PacketMeta (no payload) + optional app events:
-   │                            DnsEvent, HttpRequest, TlsHello, FtpCommand
+decode.decode(linktype, bytes) ──► Decoded header fields, or how far it got and why
+   │                                (malformed: counted, never fatal)
+   ├─► extract (milestone 3): app events from the payload:
+   │      DnsEvent (Scapy's DNS layer), HttpRequest, TlsHello, FtpCommand
    ▼
-frame.build(rows) ──► packets DataFrame          events lists
+frame.build(path) ──► packets DataFrame (no payload)      events lists
    │
    ├─► flows.build(packets)      ──► flows DataFrame (bidirectional 5-tuple)
    ├─► summary.build(packets, flows) ──► Summary (top talkers, conversations, protocols)
@@ -38,10 +40,11 @@ Report (Pydantic) ──► terminal (Rich) / JSON / CSV / HTML
 | Module | Responsibility |
 |---|---|
 | `cli.py` | Typer app: `analyze FILE [--rules] [-o] [--format] [--fail-on] [--top N]`, `rules` (list rules and defaults), `--version` |
-| `reader.py` | Open the file, detect pcap/pcapng, stream packets with an error boundary, progress callback. The only module that imports Scapy's reader |
-| `extract.py` | One packet in, one `PacketMeta` row plus optional app events out. The only module that touches Scapy layers, so Scapy's missing type hints stay in one place |
+| `reader.py` | Open the file, detect pcap/pcapng, stream raw records (timestamp, wire length, link type, bytes) with Scapy's `RawPcapReader`, detect truncation, progress callback. The only module that opens captures |
+| `decode.py` | Bounds-checked decoding of link (Ethernet with VLAN tags, Linux SLL/SLL2, BSD loopback, raw IP), IPv4/IPv6 (options, extension headers, fragments) and TCP/UDP/ICMP headers from bytes. Standard library only; never raises on bad bytes |
+| `extract.py` | Milestone 3: application events from payloads. Scapy decodes DNS here; HTTP, TLS and FTP are parsed directly |
 | `tlshello.py` | Bounds-checked parser for a TLS ClientHello's SNI from raw bytes (no Scapy TLS layer: it is slow and heavy for one field) |
-| `frame.py` | Rows → DataFrame with pinned dtypes |
+| `frame.py` | Read + decode every packet into a DataFrame with pinned dtypes |
 | `flows.py` | Bidirectional flows and TCP connection state |
 | `summary.py` | Top talkers, conversations, protocol and port mix, time span |
 | `dns.py` | DNS statistics: rates, NXDOMAIN ratio, label length, entropy, subdomain counts, TLDs |
@@ -51,15 +54,18 @@ Report (Pydantic) ──► terminal (Rich) / JSON / CSV / HTML
 
 ## Reading captures
 
-- `scapy.utils.PcapReader` streams records and dissects each with the file's link type. When dissection raises, Scapy falls back to a raw layer instead of failing, and it bounds a lying record length (`caplen`) so a hostile file cannot make it allocate gigabytes. PacketScope adds its own boundary around `extract`: any exception while reading fields marks the packet `malformed`, increments a counter, and reading continues. The report states how many packets were malformed.
+- `scapy.utils.RawPcapReader` splits the file into records without dissecting them, and it bounds a lying record length (`caplen`) so a hostile file cannot make it allocate gigabytes. PacketScope opens the file itself (so it is closed even when Scapy rejects the header) and checks the magic number first, for clear errors on empty, text and compressed files.
+- Why not Scapy's dissection: building Scapy packet objects measured about 4,500 packets per second (24 of 25.6 s for 115,000 packets went to it), and stopping Scapy at layer 4 saved only 10%. `decode.py` reads the same headers from bytes about 11 times faster. Every length field is checked against the bytes actually captured; a header that does not fit stops decoding at that layer and records why (`ipv4 header cut short`, `tcp header length below 20`, ...). The packet is counted as malformed, its row keeps whatever decoded, and reading continues.
+- Correctness is pinned against Scapy: tests decode a corpus of crafted packets (VLAN and QinQ, IPv4 options, IPv6 extension headers, fragments, every TCP flag, ICMP errors, ARP) with both and compare every field, then decode every prefix of every corpus packet and 20,000 seeded random corruptions, none of which may raise.
+- Edge cases handled the way Wireshark does: Ethernet padding is not payload; a snap length shorter than the packet (`tcpdump -s 96`) is not malformed; IPv4 total length 0 (outgoing packets captured on a host with segmentation offload) means "use the captured length"; non-first fragments have no ports.
 - pcap and pcapng are both supported. Milestone 0 has a smoke test that Scapy writes and reads both without Npcap installed, since reading files does not need a capture driver.
-- Link types: Ethernet and Linux "cooked" capture (SLL/SLL2, which `tcpdump -i any` produces) and raw IP. Other link types are counted as `unsupported_link` and skipped.
+- Link types: Ethernet (with up to two VLAN tags), Linux "cooked" capture (SLL/SLL2, which `tcpdump -i any` produces), raw IP (101, 228, 229) and BSD loopback (0). Other link types are named in the overview (`unsupported (147)`) and their packets counted as malformed.
 - Progress: a Rich progress bar driven by bytes read versus file size, shown only when stderr is a terminal, so CI logs stay clean.
-- Timestamps come from the capture (`pkt.time`, microsecond or nanosecond resolution) and are stored as UTC `datetime64[ns]`.
+- Timestamps are computed in integer nanoseconds from the record (pcap seconds plus micro- or nanoseconds; pcapng 64-bit units over the interface's resolution), with no float rounding, and stored as UTC `datetime64[ns]`.
 
 ## Packet metadata
 
-`PacketMeta` per packet: `ts`, `length` (wire length), `src_mac`, `dst_mac`, `ip_version`, `src`, `dst`, `proto` (`tcp`, `udp`, `icmp`, `icmpv6`, `other`), `sport`, `dport`, `tcp_flags` (string like `SA`), `ttl`, `app` (see below), `malformed`. Payload bytes are read only by the app-layer peeks and then discarded.
+One DataFrame row per packet, columns and dtypes pinned in `frame.COLUMNS`: `ts`, `length` (wire), `caplen` (captured), `src_mac`, `dst_mac`, `vlan`, `ip_version`, `src`, `dst`, `ttl`, `proto` (`tcp`, `udp`, `icmp`, `icmpv6`, `arp`, `ip-<n>`, `eth-0x<n>`), `fragment`, `sport`, `dport`, `tcp_flags` (same letters as Scapy, e.g. `SA`), `icmp_type`, `icmp_code`, `payload_len`, `malformed` (the reason, or missing). Integers are nullable, because an ARP frame has no ports. Repeated strings (addresses, protocol, flags) are categoricals: 115,000 rows take 6.6 MB instead of 43.8 MB as plain strings. Payload bytes are never stored; milestone 3's app-layer peeks read them and keep only the fields below.
 
 App-layer peeks run only on the first payload of a packet, with no stream reassembly:
 
@@ -157,7 +163,7 @@ Dev: pytest, pytest-cov, ruff, mypy, pandas-stubs, types-PyYAML.
 
 ## Limitations (also in the README)
 
-- Pure-Python parsing. Full Scapy dissection measured about 4,500 packets per second, so from milestone 2 the link, IP and transport headers are parsed directly from raw records with bounds-checked `struct` unpacking, and Scapy decodes only DNS (see PLAN.md, Limits).
+- Pure-Python parsing: about 37,000 packets per second to read, decode and tabulate (PLAN.md, Limits). Full Scapy dissection measured 4,500, so headers are parsed from raw records with bounds-checked `struct` unpacking and Scapy decodes only DNS.
 - No TCP reassembly or IP defragmentation: app-layer fields split across segments are missed.
 - Encrypted traffic shows metadata and SNI only (and Encrypted Client Hello hides even SNI).
 - Heuristic detections with tunable thresholds: they point an analyst at traffic worth reading, they do not prove compromise.

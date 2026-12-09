@@ -1,12 +1,12 @@
-"""Stream packets out of a pcap or pcapng file without trusting it.
+"""Stream raw packet records out of a pcap or pcapng file without trusting it.
 
 This is the only module that opens captures. It:
 
 - checks the file's magic number itself, so an empty file, a text file or a
   compressed capture gets a clear error instead of Scapy's generic one;
-- streams packets one at a time with Scapy's PcapReader (memory stays flat);
-- counts packets whose link or IP layer could not be decoded as malformed
-  instead of failing (Scapy falls back to raw bytes for those);
+- streams records one at a time with Scapy's raw readers, which only split
+  the file into records (fast) and leave the bytes undecoded; decode.py
+  reads the headers;
 - notices a file that ends mid-packet: Scapy only logs that, so its log
   messages are captured while reading (and kept off the user's terminal);
 - reports progress as bytes read out of the file size.
@@ -25,11 +25,9 @@ from typing import Any
 # only reads files, which needs neither, so that warning is noise here.
 logging.getLogger("scapy.loading").setLevel(logging.ERROR)
 
-from scapy.layers.inet import IP  # noqa: E402
-from scapy.layers.inet6 import IPv6  # noqa: E402
-from scapy.layers.l2 import CookedLinux, Ether  # noqa: E402
-from scapy.packet import Raw  # noqa: E402
-from scapy.utils import PcapReader  # noqa: E402
+from scapy.utils import RawPcapReader  # noqa: E402
+
+from packetscope.decode import LINK_NAMES  # noqa: E402
 
 PCAP_MAGICS = {
     b"\xd4\xc3\xb2\xa1",  # little-endian, microseconds
@@ -39,25 +37,24 @@ PCAP_MAGICS = {
 }
 PCAPNG_MAGIC = b"\x0a\x0d\x0d\x0a"  # section header block
 GZIP_MAGIC = b"\x1f\x8b"
-
-# Link types PacketScope decodes (pcap LINKTYPE_* values).
-LINK_TYPES = {
-    0: "null",  # BSD loopback
-    1: "ethernet",
-    101: "raw-ip",
-    113: "linux-sll",
-    228: "ipv4",
-    229: "ipv6",
-    276: "linux-sll2",
-}
-_ETHERTYPE_IP = {0x0800, 0x86DD}
 _TRUNCATION_HINTS = ("truncated", "too short", "invalid block")
+_NS = 1_000_000_000
 
 ProgressCallback = Callable[[int, int], None]
 
 
 class CaptureError(Exception):
     """The file is not a capture PacketScope can read."""
+
+
+@dataclass(slots=True, frozen=True)
+class RawPacket:
+    """One record: when it was captured, how long it was on the wire, and its bytes."""
+
+    ts_ns: int  # nanoseconds since the Unix epoch, UTC
+    wirelen: int
+    linktype: int
+    data: bytes
 
 
 @dataclass
@@ -70,7 +67,8 @@ class CaptureStats:
     link_types: list[str] = field(default_factory=list)
     packets: int = 0
     wire_bytes: int = 0
-    malformed: int = 0
+    malformed: int = 0  # counted by whoever decodes the packets
+    malformed_reasons: dict[str, int] = field(default_factory=dict)
     first_ts: datetime | None = None
     last_ts: datetime | None = None
     truncated: bool = False
@@ -81,6 +79,10 @@ class CaptureStats:
         if self.first_ts is None or self.last_ts is None:
             return 0.0
         return (self.last_ts - self.first_ts).total_seconds()
+
+
+def link_name(code: int) -> str:
+    return LINK_NAMES.get(code, f"unsupported ({code})")
 
 
 def detect_format(path: Path) -> str:
@@ -101,18 +103,6 @@ def detect_format(path: Path) -> str:
     raise CaptureError(f"{path} is not a pcap or pcapng file")
 
 
-def is_malformed(pkt: Any) -> bool:
-    """True when the link layer, or an IP layer it announced, could not be decoded."""
-    if isinstance(pkt, Raw):
-        return True  # Scapy could not decode even the link layer
-    for link in (Ether, CookedLinux):
-        if link in pkt:
-            ethertype = getattr(pkt[link], "type" if link is Ether else "proto", None)
-            if ethertype in _ETHERTYPE_IP and IP not in pkt and IPv6 not in pkt:
-                return True  # an IP packet that does not parse as IP
-    return False
-
-
 class _ScapyLog(logging.Handler):
     """Collects Scapy's runtime warnings during one read."""
 
@@ -124,20 +114,21 @@ class _ScapyLog(logging.Handler):
         self.messages.append(record.getMessage())
 
 
-def _link_types(reader: Any, fmt: str) -> list[str]:
-    if fmt == "pcap":
-        codes = [getattr(reader, "linktype", None)]
-    else:  # pcapng: one link type per interface description block seen so far
-        codes = [iface[0] for iface in getattr(reader, "interfaces", [])]
-    return sorted({LINK_TYPES.get(c, f"unsupported ({c})") for c in codes if c is not None})
+def _record(reader: Any, data: bytes, meta: Any) -> RawPacket:
+    if hasattr(meta, "tshigh"):  # pcapng: a 64-bit count of 1/tsresol seconds
+        units = (meta.tshigh << 32) | meta.tslow
+        ts_ns = units * _NS // meta.tsresol
+        return RawPacket(ts_ns, meta.wirelen, meta.linktype, data)
+    fraction = meta.usec if reader.nano else meta.usec * 1000
+    return RawPacket(meta.sec * _NS + fraction, meta.wirelen, reader.linktype, data)
 
 
 def read(
     path: Path,
     stats: CaptureStats | None = None,
     progress: ProgressCallback | None = None,
-) -> Generator[Any]:
-    """Yield Scapy packets from path, updating stats as it goes.
+) -> Generator[RawPacket]:
+    """Yield the records in path, updating stats as it goes.
 
     Raises CaptureError before yielding anything if the file is not a capture.
     A truncated file is not an error: reading stops at the damage and
@@ -150,45 +141,47 @@ def read(
     handler = _ScapyLog()
     log.addHandler(handler)
     propagate, log.propagate = log.propagate, False  # keep Scapy's warnings off the terminal
+    link_codes: set[int] = set()
+    span: list[int] = []  # earliest and latest timestamp, in ns
     try:
         # The file is opened here, not by Scapy, so it is closed even when Scapy
         # rejects the header (Scapy leaks its own handle in that case).
         with path.open("rb") as f:
             try:
-                reader = PcapReader(f)  # type: ignore[arg-type]  # hint says str; file objects work
+                reader = RawPcapReader(f)  # type: ignore[arg-type]  # hint says str; file objects work
             except Exception as err:  # Scapy raises its own exception types for bad headers
                 raise CaptureError(f"{path} could not be opened as {fmt}: {err}") from None
-            for pkt in reader:
-                _count(stats, pkt)
+            for data, meta in reader:
+                pkt = _record(reader, data, meta)
+                link_codes.add(pkt.linktype)
+                _count(stats, pkt, span)
                 if progress is not None:
                     progress(f.tell(), stats.size_bytes)
                 yield pkt
-            stats.link_types = _link_types(reader, fmt)
+            if fmt == "pcap":
+                link_codes.add(reader.linktype)  # known even when the file has no packets
     finally:
         log.removeHandler(handler)
         log.propagate = propagate
+        stats.link_types = sorted({link_name(c) for c in link_codes})
+        if span:
+            stats.first_ts, stats.last_ts = to_datetime(span[0]), to_datetime(span[1])
         stats.warnings = handler.messages
         stats.truncated = any(
             hint in m.lower() for m in handler.messages for hint in _TRUNCATION_HINTS
         )
 
 
-def _count(stats: CaptureStats, pkt: Any) -> None:
+def _count(stats: CaptureStats, pkt: RawPacket, span: list[int]) -> None:
     stats.packets += 1
-    stats.wire_bytes += int(getattr(pkt, "wirelen", None) or len(pkt))
-    ts = datetime.fromtimestamp(float(pkt.time), tz=UTC)
-    if stats.first_ts is None or ts < stats.first_ts:
-        stats.first_ts = ts
-    if stats.last_ts is None or ts > stats.last_ts:
-        stats.last_ts = ts
-    if is_malformed(pkt):
-        stats.malformed += 1
+    stats.wire_bytes += pkt.wirelen or len(pkt.data)
+    if not span:
+        span.extend((pkt.ts_ns, pkt.ts_ns))
+    elif pkt.ts_ns < span[0]:
+        span[0] = pkt.ts_ns
+    elif pkt.ts_ns > span[1]:
+        span[1] = pkt.ts_ns
 
 
-def scan(path: Path, progress: ProgressCallback | None = None) -> CaptureStats:
-    """Read the whole file and return its statistics (milestone 1's analysis)."""
-    fmt = detect_format(path)
-    stats = CaptureStats(path=str(path), format=fmt, size_bytes=path.stat().st_size)
-    for _ in read(path, stats, progress):
-        pass
-    return stats
+def to_datetime(ts_ns: int) -> datetime:
+    return datetime.fromtimestamp(ts_ns / _NS, tz=UTC)

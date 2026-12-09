@@ -47,3 +47,32 @@ class Finding(BaseModel):
     explanation: str
     evidence: dict[str, object] = Field(default_factory=dict)
     references: tuple[Reference, ...] = ()
+
+
+class ProtocolShare(BaseModel):
+    """How much of the capture one protocol accounts for."""
+
+    model_config = ConfigDict(frozen=True)
+
+    protocol: str
+    packets: int
+    bytes: int
+    packet_share: float = Field(ge=0, le=1)
+    byte_share: float = Field(ge=0, le=1)
+
+
+class Talker(BaseModel):
+    """Traffic to and from one IP address."""
+
+    model_config = ConfigDict(frozen=True)
+
+    address: str
+    packets_sent: int
+    packets_received: int
+    bytes_sent: int
+    bytes_received: int
+    peers: int  # distinct addresses it exchanged packets with
+
+    @property
+    def bytes_total(self) -> int:
+        return self.bytes_sent + self.bytes_received

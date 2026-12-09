@@ -8,7 +8,7 @@ It is the third tool in the cybersecurity-portfolio monorepo, in `packetscope/`,
 
 In scope for v1.0:
 
-- Streaming read of pcap and pcapng files (Scapy `PcapReader`), with a Rich progress bar.
+- Streaming read of pcap and pcapng files (Scapy `RawPcapReader` for records, PacketScope's own bounds-checked header decoder), with a Rich progress bar.
 - Per-packet metadata (time, addresses, ports, protocol, length, TCP flags) into a pandas DataFrame; payloads are not kept.
 - Protocol identification: Ethernet, IPv4/IPv6, TCP, UDP, ICMP, DNS, HTTP/1.x requests, TLS ClientHello SNI.
 - Bidirectional 5-tuple flows: packets, bytes, duration, TCP handshake/RST/FIN state, application protocol.
@@ -33,11 +33,13 @@ Out of scope for v1.0: live capture (it would need Npcap on Windows and admin ri
 ```
 packetscope (Typer CLI)
       |
-reader.py              -> PcapReader stream, per-packet error boundary, Rich progress
+reader.py              -> raw record stream (RawPcapReader), truncation detection, Rich progress
       |
-extract.py             -> Packet -> PacketMeta row (no payload) ; app-layer peeks (DNS, HTTP, TLS SNI, FTP)
+decode.py              -> bounds-checked link/IP/TCP/UDP/ICMP header decoding, malformed reasons
       |
-      +-- frame.py     -> pandas DataFrame of packet metadata
+      +-- frame.py     -> pandas DataFrame of packet metadata (no payload)
+      |
+extract.py             -> app-layer peeks (DNS via Scapy, HTTP, TLS SNI, FTP)
       |
 flows.py               -> bidirectional 5-tuple flows, TCP state, app protocol
 summary.py             -> top talkers, conversations, protocol mix, timeline
@@ -51,7 +53,7 @@ reporters/             -> terminal (Rich), json, csv, html (Jinja2)
 models.py              -> Pydantic: PacketMeta, Flow, DnsEvent, Finding, Severity, Summary, Report
 ```
 
-The capture is read once. Everything after `extract` works on recorded metadata, so analysis and rules are pure functions over DataFrames and are tested with small crafted captures, never live traffic.
+The capture is read once. Everything after decoding works on recorded metadata, so analysis and rules are pure functions over DataFrames and are tested with small crafted captures, never live traffic.
 
 ## Folder layout (inside the monorepo)
 
@@ -90,7 +92,7 @@ cybersecurity-portfolio/
 |---|---|---|---|---|
 | 0 | Setup (day 1) | `pyproject.toml` (uv), `src/packetscope` with `packetscope --version`, models skeleton, ruff + mypy + pytest config, socket guard, justfile, CI workflow (ruff, ruff format --check, mypy, pytest on Ubuntu + Windows, Python 3.12 + 3.13, build); `docs/PLAN.md`, `docs/design.md`; smoke test that Scapy writes and reads pcap and pcapng without Npcap | CI green on the skeleton | |
 | 1 | Reader (days 2–3) | `packetscope analyze FILE`: streaming `PcapReader`, pcap and pcapng, per-packet error boundary (`malformed` count), Rich progress (only on a terminal), packet/byte/time-span counts; test-data script and first fixtures in `testdata/` | Truncated, empty, non-pcap and malformed-packet files handled without crashing; tests for each | |
-| 2 | Metadata (days 3–4) | `PacketMeta` per packet (time, L2/L3/L4 addresses, ports, protocol, length, TCP flags) into a DataFrame; top talkers and protocol mix in the terminal | Extraction tests per protocol from crafted packets; DataFrame dtypes pinned | |
+| 2 | Metadata (days 3–4) | Own bounds-checked header decoder over raw records (decision from the milestone 1 review); one DataFrame row per packet (time, L2/L3/L4 addresses, ports, protocol, lengths, TCP flags); top talkers and protocol mix in the terminal | Decoder agrees with Scapy on a crafted corpus and survives every truncation and random corruption; DataFrame dtypes pinned; speed re-measured | |
 | 3 | Protocols + flows (days 5–6) | DNS queries/answers (qname, qtype, rcode), HTTP/1.x request line and Host, TLS ClientHello SNI (own parser over raw bytes, bounds-checked), FTP commands; bidirectional 5-tuple flows with handshake/RST/FIN state and app protocol | Flow tests incl. both directions, port reuse, a flow with no SYN; SNI parser fuzzed with truncated records | packetscope/v0.1.0 |
 | 4 | DNS analysis (days 7–8) | Queries per host per minute, NXDOMAIN rate per host, label length and Shannon entropy, unique subdomains per parent domain, rare TLD list (YAML) | Statistics tests from crafted DNS captures with known answers | |
 | 5 | Detections (days 9–11) | Rule engine with YAML config and defaults; rules: DNS burst, DNS tunneling/DGA, port scan (vertical/horizontal; connect and SYN scans), beaconing (interval regularity), unusual ports and protocol/port mismatch, cleartext credentials (HTTP Basic, form fields, FTP USER/PASS; masked). Each finding: rule ID, severity, explanation with the numbers, evidence (hosts, ports, times), MITRE ATT&CK / CWE reference | **Every rule has a positive and a negative test capture.** A capture of a NetRecon scan of the NetRecon lab triggers the port-scan rule and nothing else noisy | packetscope/v0.2.0 |
@@ -100,7 +102,11 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 
 ## Limits (documented, not hidden)
 
-- Scapy dissects in pure Python. Measured in milestone 1 on the development laptop: 115,000 packets (9.7 MB) took 25.6 s, about 4,500 packets per second, of which 24.2 s was Scapy building packet objects and 0.3 s reading the raw records. Stopping Scapy at layer 4 saved only 10%. So a 1-million-packet capture takes about 4 minutes. Memory stays flat because packets are streamed and only metadata rows are kept. Large captures can be cut first with `editcap`/`tshark`. Decision (milestone 1 review): milestone 2 parses Ethernet/IP/TCP/UDP headers directly from the raw records (Scapy's `RawPcapReader`, bounds-checked `struct` unpacking) and uses Scapy only where it earns its cost, for DNS.
+- Speed, measured on the development laptop with the same 115,000-packet (9.7 MB) capture:
+  - Milestone 1, full Scapy dissection: 25.6 s, about 4,500 packets per second; 24.2 s of it was Scapy building packet objects, and stopping Scapy at layer 4 saved only 10%.
+  - Milestone 2, Scapy's raw record reader plus PacketScope's own header decoder (decision from the milestone 1 review): 3.1 s to read, decode and build the DataFrame, about 37,000 packets per second; 5.7 s for the whole `analyze` command including Python start-up.
+  - So a 1-million-packet capture takes about half a minute. Scapy is still used for DNS in milestone 3, where it earns its cost.
+- Memory: one metadata row per packet, about 60 bytes with categorical columns (6.6 MB for 115,000 packets), so about 60 MB per million packets. Payloads are never kept. Larger captures can be cut first with `editcap`/`tshark`.
 - Single-packet inspection: an HTTP request or TLS ClientHello split across TCP segments is not reassembled, so a few may be missed.
 - Detections are heuristics with thresholds. Each finding says which numbers crossed which threshold so an analyst can judge it, and the thresholds are tunable per network.
 
@@ -108,7 +114,7 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 
 - [ ] Typer CLI (`analyze`, `rules`, `--version`, `--fail-on`)
 - [x] Streaming pcap/pcapng reader with error boundary and progress
-- [ ] Packet metadata DataFrame
+- [x] Packet metadata DataFrame
 - [ ] DNS, HTTP, TLS SNI and FTP extraction
 - [ ] Bidirectional flows with TCP state
 - [ ] Summaries: top talkers, conversations, protocol mix

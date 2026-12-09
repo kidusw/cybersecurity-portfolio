@@ -29,10 +29,11 @@ CLIENT_MAC = "02:00:00:00:00:10"
 GATEWAY_MAC = "02:00:00:00:00:01"
 
 
-def eth(outbound: bool = True) -> Any:
+def eth(outbound: bool = True, **fields: Any) -> Any:
+    """An Ethernet header with fixed MACs (Scapy would otherwise look up this host's)."""
     if outbound:
-        return Ether(src=CLIENT_MAC, dst=GATEWAY_MAC)
-    return Ether(src=GATEWAY_MAC, dst=CLIENT_MAC)
+        return Ether(src=CLIENT_MAC, dst=GATEWAY_MAC, **fields)
+    return Ether(src=GATEWAY_MAC, dst=CLIENT_MAC, **fields)
 
 
 def at(pkt: Any, seconds: float) -> Any:

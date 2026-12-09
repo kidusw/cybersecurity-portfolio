@@ -14,10 +14,14 @@ from scapy.utils import PcapReader, wrpcap, wrpcapng
 
 
 def packets() -> list[object]:
-    syn = Ether() / IP(src="10.0.0.5", dst="10.0.0.9") / TCP(sport=40000, dport=80, flags="S")
+    syn = (
+        Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
+        / IP(src="10.0.0.5", dst="10.0.0.9")
+        / TCP(sport=40000, dport=80, flags="S")
+    )
     syn.time = 1_700_000_000.25
     query = (
-        Ether()
+        Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
         / IP(src="10.0.0.5", dst="10.0.0.53")
         / UDP(sport=53000, dport=53)
         / DNS(rd=1, qd=DNSQR(qname="example.test"))

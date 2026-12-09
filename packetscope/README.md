@@ -2,7 +2,7 @@
 
 PCAP analyzer, written in Python. PacketScope reads a packet capture and answers two questions: who talked to whom, over which protocols, and what in this traffic looks suspicious, and why. Detections are rule-based, configurable in YAML, and every finding explains itself with the numbers behind it.
 
-> **Status: in development (milestone 1: capture reader).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 2: packet metadata).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Usage so far
 
@@ -10,7 +10,9 @@ PCAP analyzer, written in Python. PacketScope reads a packet capture and answers
 uv run packetscope analyze capture.pcapng
 ```
 
-prints the capture's format, link type, packet and byte counts, time span and how many packets could not be decoded. Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
+prints the capture's format, link type, packet and byte counts, time span, how many packets could not be decoded and why, the protocol mix, and the top talkers by bytes (`--top N`, default 10). Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
+
+Headers are decoded by PacketScope's own bounds-checked parser (checked against Scapy and fuzzed), about 37,000 packets per second.
 
 ## Development
 
