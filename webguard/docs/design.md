@@ -1,0 +1,183 @@
+# WebGuard — Design
+
+This document describes how WebGuard v1.0 is built and why. The schedule and checklist live in [PLAN.md](PLAN.md).
+
+## Goals
+
+1. Tell a site owner, in one run, which browser-facing security controls are missing or misconfigured, and exactly how to fix each one.
+2. Be safe to point at production: a fixed, tiny number of ordinary requests, no attack payloads, no crawling.
+3. Produce a score and grade a person can track over time, and JSON a pipeline can gate on.
+4. Make out-of-scope scanning hard to do by accident, including through redirects.
+
+Non-goals for v1.0: crawling, fuzzing, injection testing, authenticated scans, JavaScript execution, exploitation.
+
+## Pipeline
+
+```
+URL + flags + scope.yaml
+      │
+      ▼
+ config.load ──► scope.check(url) ── out of scope → exit 2, nothing sent
+      │
+      ▼
+ fetch.collect(url) ─────────────────────────────── Observation
+      ├─ GET url, redirects followed by hand:            redirect chain, final response
+      │     each Location → scope.check → fetch or record "blocked"
+      ├─ GET http://host/ (if url is https)               http_redirect (HTTP→HTTPS check)
+      ├─ GET /<random-uuid>  (missing-page probe)         error page (verbose errors, soft-404 baseline)
+      ├─ GET /.git/HEAD, GET /.env                        exposure probes
+      └─ tlsprobe.inspect(host, 443)                      TLS version, cipher, chain, legacy versions
+      │      (every request: delay, budget, timeout, 1 MiB body cap)
+      ▼
+ checks.run_all(observation) ── pure functions ──► list[Finding]
+      ▼
+ scoring.score(findings) ──► score 0-100, grade A-F
+      ▼
+ reporters.json / reporters.html ──► file or stdout; summary table on the terminal
+```
+
+## Modules
+
+| Module | Responsibility | Network? |
+|---|---|---|
+| `cli.py` | Typer app: `scan`, `report` (JSON → HTML), `--version` | no |
+| `config.py` | Merge flags and defaults into a validated Pydantic `Config` | no |
+| `scope.py` | Load `scope.yaml`; match hostnames (exact, or `*.example.com` subdomains), IPs and CIDRs; resolve hostnames and require every address to be allowed when the scope lists only IPs/CIDRs for it | DNS only |
+| `fetch.py` | httpx client: manual redirects, per-hop scope check, request budget, delay, body cap; builds the `Observation` | yes |
+| `tlsprobe.py` | `ssl` handshake (no verification) to record what is served, a second verified pass for trust and hostname, and single-version handshakes for TLS 1.0/1.1; parses the leaf with `cryptography` | yes |
+| `checks/*.py` | One module per area; each exposes `check(obs) -> list[Finding]` | no |
+| `scoring.py` | Score and grade | no |
+| `remediation/` | Per finding ID: nginx and Apache snippets | no |
+| `reporters/` | JSON (Pydantic), HTML (Jinja2, autoescape, single file) | no |
+| `models.py` | All data models | no |
+
+## Data models (models.py, Pydantic v2)
+
+- `Severity`: `critical | high | medium | low | info` (StrEnum).
+- `Reference{standard, id, url}` e.g. `("ASVS 5.0", "3.4.1", …)`, `("OWASP Top 10 2025", "A02", …)`.
+- `Finding{id, title, severity, category, url, evidence, remediation, references, snippets{nginx, apache}}`.
+- `RedirectHop{url, status, location, in_scope, followed}`.
+- `HTTPResponse{url, status, http_version, headers (multi-value, original order and case), elapsed_ms, body_bytes, truncated, body_excerpt}` plus the capped body, which checks can read but is excluded from JSON.
+- `Fetch{requested_url, chain: [RedirectHop], response, error}`: one logical fetch. `response` is the last response received, which is the redirect itself when WebGuard declined to follow it.
+- `TLSInfo{version, cipher, subject, issuer, sans, not_before, not_after, key, signature_algorithm, verified, verify_error, hostname_match, legacy_versions}`.
+- `Observation{target, page: Fetch, requests_made}` in milestone 1; `http_twin`, `missing_page`, `probes` and `tls` are added by the milestones that collect them. It is everything the checks may look at.
+- `ScanReport{tool, version, started_at, finished_at, target, scope, requests_made, observation_summary, findings, score, grade}`.
+
+## Finding catalogue (v1.0)
+
+IDs are stable: they appear in JSON, may be used in CI allow-lists, and are never reused. References are OWASP ASVS 5.0.0 requirement numbers (checked against the 5.0 English chapters) and OWASP Top 10 2025 categories. Where ASVS has no exact requirement, the closest one is cited and `docs/findings.md` says so.
+
+| ID | Severity | Condition | ASVS 5.0 | Top 10 2025 |
+|---|---|---|---|---|
+| WG-HSTS-MISSING | high | HTTPS response without Strict-Transport-Security | 3.4.1 | A04 |
+| WG-HSTS-SHORT | medium | `max-age` < 31536000 | 3.4.1 | A04 |
+| WG-HSTS-NO-SUBDOMAINS | low | no `includeSubDomains` | 3.4.1 (L2) | A04 |
+| WG-CSP-MISSING | high | no Content-Security-Policy (report-only alone counts as missing, plus info note) | 3.4.3 | A02 |
+| WG-CSP-UNSAFE-INLINE | medium | `script-src`/`default-src` allows `'unsafe-inline'` without a nonce or hash | 3.4.3 | A02 |
+| WG-CSP-UNSAFE-EVAL | medium | `'unsafe-eval'` in script sources | 3.4.3 | A02 |
+| WG-CSP-WILDCARD | medium | `*`, `http:`, `https:` or `data:` as a script source | 3.4.3 | A02 |
+| WG-CSP-NO-OBJECT-SRC | low | `object-src` not `'none'` (directly or via `default-src`) | 3.4.3 | A02 |
+| WG-CSP-NO-BASE-URI | low | `base-uri` missing | 3.4.3 | A02 |
+| WG-XCTO-MISSING | low | no `X-Content-Type-Options: nosniff` | 3.4.4 | A02 |
+| WG-FRAMING | medium | neither CSP `frame-ancestors` nor X-Frame-Options; info if only XFO | 3.4.6 | A02 |
+| WG-REFERRER-POLICY | low | missing, or `unsafe-url` / `no-referrer-when-downgrade` | 3.4.5 | A02 |
+| WG-PERMISSIONS-POLICY | info | no Permissions-Policy (no ASVS requirement; best practice) | — | A02 |
+| WG-COOKIE-NO-SECURE | medium | cookie set over HTTPS without `Secure` | 3.3.1 | A04 |
+| WG-COOKIE-NO-HTTPONLY | medium | session-like cookie without `HttpOnly` | 3.3.4 | A02 |
+| WG-COOKIE-NO-SAMESITE | low | no `SameSite`, or `SameSite=None` without `Secure` (medium) | 3.3.2 | A01 |
+| WG-COOKIE-NO-PREFIX | info | session-like cookie without `__Host-`/`__Secure-` prefix | 3.3.3 | A02 |
+| WG-NO-HTTPS-REDIRECT | high | `http://` version serves content instead of redirecting to HTTPS | 12.2.1 | A04 |
+| WG-NO-HTTPS | critical | site only reachable over plain HTTP | 12.2.1 | A04 |
+| WG-TLS-EXPIRED | critical | certificate past `notAfter` | 12.2.2 | A04 |
+| WG-TLS-NOT-YET-VALID | high | before `notBefore` | 12.2.2 | A04 |
+| WG-TLS-EXPIRING-SOON | low | expires in < 30 days | 12.2.2 | A04 |
+| WG-TLS-HOSTNAME-MISMATCH | high | certificate does not cover the host | 12.2.2 | A04 |
+| WG-TLS-UNTRUSTED | high | chain does not verify to a trusted root | 12.2.2 | A04 |
+| WG-TLS-SELF-SIGNED | high | self-signed leaf (replaces UNTRUSTED for that cert) | 12.2.2 | A04 |
+| WG-TLS-LEGACY-PROTOCOL | medium | TLS 1.0 or 1.1 accepted | 12.1.1 | A04 |
+| WG-TLS-WEAK-KEY | medium | RSA < 2048 bits, EC < 256 bits | 12.1.2 | A04 |
+| WG-TLS-WEAK-SIGNATURE | medium | SHA-1 or MD5 certificate signature | 12.1.2 | A04 |
+| WG-SERVER-VERSION | low | `Server` header with a version number (info without one) | 13.4.6 | A02 |
+| WG-POWERED-BY | low | `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version` present | 13.4.6 | A02 |
+| WG-DIRECTORY-LISTING | medium | autoindex page among fetched responses | 13.4.3 | A02 |
+| WG-GIT-EXPOSED | critical | `/.git/HEAD` returns `ref: refs/…` or a 40/64-hex object id | 13.4.1 | A02 |
+| WG-ENV-EXPOSED | critical | `/.env` returns ≥ 2 `KEY=value` lines and is not HTML; values masked in evidence | 13.4.7, 13.3.1 | A02 |
+| WG-VERBOSE-ERROR | medium | stack trace / framework debug page signatures in an error response | 16.5.1, 13.4.2 | A10 |
+
+Severity reasoning: *critical* means an attacker gets something immediately (source, secrets, plaintext traffic); *high* removes a primary defence; *medium* weakens one; *low* is hardening; *info* is advice that never costs points.
+
+## Key decisions
+
+### Passive by construction
+
+The request list is fixed in code (`fetch.collect`), not driven by response content, so WebGuard cannot be steered into crawling. The only content-driven requests are redirect hops, which are scope-checked and capped at 10. No request carries user-controlled payloads; the missing-page probe uses a random UUID path.
+
+### Redirects are followed by hand
+
+httpx's `follow_redirects` would fetch a cross-domain `Location` before WebGuard could object. WebGuard sets `follow_redirects=False`, resolves each `Location` against the current URL, and refuses the hop if it is not http(s), revisits a URL (loop), exceeds 10 redirects, would exceed the request budget, or leaves the scope. Only then is the next request sent. Blocked hops stay in the report as `followed: false` with a `blocked_reason`, because "this site redirects you to X" is itself useful evidence.
+
+One httpx detail: even with `follow_redirects=False` it pre-builds the next request for any 3xx with a `Location`, and raises on values such as `javascript:alert(1)` before the response can be read. A thin transport wrapper renames `Location` on the way in so httpx ignores it, and `fetch.py` restores the name when recording headers.
+
+### Request hygiene
+
+- `trust_env=False`: no proxy variables and, more importantly, no `.netrc` credentials are picked up from the environment and sent to the target.
+- URLs with a user name or password are refused, so credentials never reach a request or a report.
+- One fixed User-Agent, `Accept: */*`, GET only, bodies streamed and cut at 1 MiB.
+- The only traffic before scope is confirmed is a DNS lookup, and only for hostnames the scope file does not list by name.
+
+### Avoiding soft-404 false positives
+
+Many sites answer every path with `200` and an HTML shell. Exposure checks therefore validate content, not status: `/.git/HEAD` must look like a git ref, `/.env` must look like dotenv lines and not like HTML, and both are compared against the missing-page baseline (same length and same body hash as the UUID page → not exposed).
+
+### Secrets never reach a report
+
+If `/.env` is exposed, evidence lists key names only (`DB_PASSWORD=****`). Body excerpts are capped at 256 characters, control characters stripped, and HTML-escaped by Jinja2 autoescape in the HTML report. The HTML report carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` as a meta tag and contains no JavaScript, since it embeds text chosen by the scanned site.
+
+### TLS inspected separately from HTTP
+
+httpx verifies certificates and refuses bad ones, which would hide exactly what we want to report. All HTTP requests therefore use `verify=False` (nothing secret is ever sent), and trust is judged only by `tlsprobe`, which connects with verification off to record what is served, then verifies separately (chain against the system store, then hostname), mirroring NetRecon's approach. A site with a broken certificate still gets its headers checked, and the certificate problem is reported as its own finding.
+
+### Scoring
+
+Start at 100, subtract per finding: critical 40, high 15, medium 8, low 3, info 0. Each check area (headers, cookies, TLS, transport, disclosure, exposure) loses at most 40 points so one noisy area cannot zero the score alone. Grade: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F < 60; any critical finding caps the grade at F regardless of score. Weights live in one table in `scoring.py` and are tested; they may be tuned in milestone 5 against the lab before v1.0 freezes them.
+
+## Dependencies
+
+| Package | Why |
+|---|---|
+| httpx | HTTP client with explicit redirect control, timeouts, and good test mocking (respx) |
+| typer | CLI from type hints, consistent with modern Python tooling |
+| pydantic v2 | Typed models, validation of config and scope, stable JSON output |
+| beautifulsoup4 | Read `<meta http-equiv>` CSP/referrer tags and detect autoindex pages |
+| cryptography | Parse certificates (keys, signature algorithms, SANs) |
+| jinja2 | HTML report with autoescape |
+| pyyaml | Scope file (`safe_load` only) |
+
+Dev: pytest, respx, pytest-cov, ruff, mypy. All pinned in `uv.lock`.
+
+## Error handling and exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Scan finished (findings do not change the exit code by default) |
+| 1 | Scan finished and `--fail-on <severity>` threshold was met (for CI gating) |
+| 2 | Usage or scope error: bad flags, missing scope file, target out of scope; nothing was sent |
+| 3 | Target unreachable (DNS failure, connection refused, timeout on the first request) |
+
+Individual probe failures (e.g. `/.env` times out) are recorded on the observation and never abort the scan.
+
+## Testing strategy
+
+- **Unit tests** for every check from header/body fixtures; table-driven with `pytest.mark.parametrize`.
+- **respx** mocks for `fetch.py`: redirect chains, blocked hops, budget exhaustion, body cap, timeouts.
+- **In-test certificates** generated with `cryptography`, served by a local `ssl` server on 127.0.0.1 for `tlsprobe`.
+- **Golden JSON** schema test for the report.
+- **Lab integration tests** (`pytest -m lab`) against the Docker lab, opt-in, not in default CI.
+- Tests never touch the internet: a conftest fixture fails any test that opens a socket to a non-loopback address.
+
+## Limitations (also in the README)
+
+- One URL per run; WebGuard does not crawl, so headers on other pages are not seen.
+- Results reflect what the server sent to WebGuard's User-Agent from WebGuard's network location; CDNs and WAFs may answer differently.
+- Legacy TLS detection depends on the local OpenSSL build; where it cannot offer TLS 1.0/1.1, the result is "not tested".
+- A passing grade means the browser-facing configuration is sound, not that the application is free of vulnerabilities.

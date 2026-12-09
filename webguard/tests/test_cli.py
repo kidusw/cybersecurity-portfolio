@@ -1,0 +1,121 @@
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+import respx
+from typer.testing import CliRunner
+
+from webguard import __version__, cli
+from webguard.cli import app
+
+runner = CliRunner()
+
+
+def test_version() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == f"webguard {__version__}"
+
+
+@pytest.mark.parametrize("args", [[], ["--help"]])
+def test_help_mentions_permission(args: list[str]) -> None:
+    result = runner.invoke(app, args)
+    assert "written permission" in result.output
+
+
+# --- scan -----------------------------------------------------------------
+
+
+@pytest.fixture
+def scope_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(cli, "resolve", lambda host: [])  # no real DNS in tests
+    path = tmp_path / "scope.yaml"
+    path.write_text("name: test\nallow:\n  - site.test\n  - 127.0.0.1\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def mock() -> Iterator[respx.MockRouter]:
+    with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
+        yield router
+
+
+def test_scan_writes_json_report_to_stdout(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("http://site.test/").mock(
+        return_value=httpx.Response(301, headers={"Location": "https://site.test/"})
+    )
+    mock.get("https://site.test/").respond(200, headers={"Server": "nginx"}, text="ok")
+    result = runner.invoke(app, ["scan", "http://site.test", "-s", str(scope_file), "--delay", "0"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["tool"] == "webguard"
+    assert report["target"] == "http://site.test/"
+    assert report["scope"] == {"name": "test", "allow": ["site.test", "127.0.0.1"]}
+    page = report["observation"]["page"]
+    assert page["chain"][0]["location"] == "https://site.test/"
+    assert page["response"]["status"] == 200
+    assert ["Server", "nginx"] in page["response"]["headers"]
+    assert "body" not in page["response"]
+    assert report["observation"]["requests_made"] == 2
+    assert "301 http://site.test/ -> https://site.test/" in result.stderr
+
+
+def test_scan_writes_report_file(mock: respx.MockRouter, scope_file: Path, tmp_path: Path) -> None:
+    mock.get("https://site.test/").respond(200)
+    out = tmp_path / "reports" / "site.json"
+    result = runner.invoke(
+        app,
+        ["scan", "site.test", "-s", str(scope_file), "--delay", "0", "-o", str(out)],
+    )
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert json.loads(out.read_text(encoding="utf-8"))["target"] == "https://site.test/"
+
+
+def test_scan_reports_blocked_redirect(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").mock(
+        return_value=httpx.Response(302, headers={"Location": "https://elsewhere.test/"})
+    )
+    elsewhere = mock.get("https://elsewhere.test/").respond(200)
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == 0, result.output
+    assert not elsewhere.called
+    assert "-x https://elsewhere.test/" in result.stderr
+    assert "not followed" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["https://evil.test/"], "out of scope"),
+        (["ftp://site.test/"], "only http and https"),
+        (["https://site.test/", "--timeout", "0"], "--timeout"),
+        (["https://site.test/", "--user-agent", ""], "--user-agent"),
+    ],
+)
+def test_scan_usage_errors_send_nothing(
+    mock: respx.MockRouter, scope_file: Path, args: list[str], message: str
+) -> None:
+    result = runner.invoke(app, ["scan", *args, "-s", str(scope_file)])
+    assert result.exit_code == cli.EXIT_USAGE
+    assert message in result.stderr
+    assert not mock.calls
+
+
+def test_scan_without_scope_file(mock: respx.MockRouter, tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["scan", "https://site.test/", "-s", str(tmp_path / "missing.yaml")]
+    )
+    assert result.exit_code == cli.EXIT_USAGE
+    assert "scope.example.yaml" in result.stderr
+    assert not mock.calls
+
+
+def test_scan_unreachable(mock: respx.MockRouter, scope_file: Path) -> None:
+    mock.get("https://site.test/").mock(side_effect=httpx.ConnectError("refused"))
+    result = runner.invoke(app, ["scan", "https://site.test/", "-s", str(scope_file)])
+    assert result.exit_code == cli.EXIT_UNREACHABLE
+    assert "unreachable: ConnectError: refused" in result.stderr
+    assert result.stdout == ""

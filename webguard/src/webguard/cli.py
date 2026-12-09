@@ -1,0 +1,133 @@
+"""Command-line interface."""
+
+from __future__ import annotations
+
+import sys
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from pydantic import ValidationError
+
+from webguard import __version__
+from webguard.config import DEFAULT_USER_AGENT, Config, TargetError, normalize_target
+from webguard.fetch import Fetcher
+from webguard.models import Fetch, Observation, ScanReport, ScopeSummary
+from webguard.reporters import json as json_report
+from webguard.scope import OutOfScopeError, Resolver, Scope, ScopeError, system_resolve
+
+# Exit codes (docs/design.md, "Error handling and exit codes").
+EXIT_USAGE = 2
+EXIT_UNREACHABLE = 3
+
+# Replaced in tests so they never use real DNS.
+resolve: Resolver = system_resolve
+
+app = typer.Typer(
+    name="webguard",
+    help=(
+        "Passive web security configuration scanner. "
+        "Only scan sites you own or have written permission to test."
+    ),
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+
+class Format(StrEnum):
+    json = "json"
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"webguard {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool | None,
+        typer.Option(
+            "--version",
+            callback=_version_callback,
+            is_eager=True,
+            help="Show the version and exit.",
+        ),
+    ] = None,
+) -> None:
+    """WebGuard grades a site's headers, cookies, TLS and exposed files."""
+
+
+def _fail(message: str, code: int) -> typer.Exit:
+    typer.echo(f"webguard: {message}", err=True)
+    return typer.Exit(code)
+
+
+@app.command()
+def scan(
+    url: Annotated[str, typer.Argument(help="Site to scan, e.g. https://localhost:8443/")],
+    scope_file: Annotated[
+        Path,
+        typer.Option("--scope-file", "-s", help="Allow list of hosts, IPs and CIDRs."),
+    ] = Path("scope.yaml"),
+    timeout: Annotated[float, typer.Option(help="Seconds allowed per request.")] = 10.0,
+    delay: Annotated[float, typer.Option(help="Minimum seconds between requests.")] = 0.5,
+    user_agent: Annotated[str, typer.Option(help="User-Agent header.")] = DEFAULT_USER_AGENT,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the report here instead of stdout."),
+    ] = None,
+    fmt: Annotated[Format, typer.Option("--format", help="Report format.")] = Format.json,
+) -> None:
+    """Scan one URL and write a report. Nothing is sent to hosts outside the scope file."""
+    try:
+        scope = Scope.load(scope_file)
+        target = normalize_target(url)
+        config = Config(timeout=timeout, delay=delay, user_agent=user_agent)
+        scope.check(target.host, resolve)
+    except (ScopeError, TargetError) as err:
+        raise _fail(str(err), EXIT_USAGE) from None
+    except ValidationError as err:
+        problems = "; ".join(f"--{e['loc'][0]}: {e['msg']}".replace("_", "-") for e in err.errors())
+        raise _fail(problems, EXIT_USAGE) from None
+    except OutOfScopeError as err:
+        raise _fail(f"{err}; nothing was sent", EXIT_USAGE) from None
+
+    started = datetime.now(UTC)
+    with Fetcher(scope, config, resolve=resolve) as fetcher:
+        page = fetcher.get(target)
+        requests_made = fetcher.requests_made
+    finished = datetime.now(UTC)
+
+    _print_summary(page)
+    if page.response is None:
+        raise _fail(f"{target} is unreachable: {page.error}", EXIT_UNREACHABLE)
+
+    report = ScanReport(
+        version=__version__,
+        started_at=started,
+        finished_at=finished,
+        target=str(target),
+        scope=ScopeSummary(name=scope.name, allow=list(scope.entries)),
+        observation=Observation(target=str(target), page=page, requests_made=requests_made),
+    )
+    json_report.write(report, output if output else sys.stdout)
+    if output:
+        typer.echo(f"report written to {output}", err=True)
+
+
+def _print_summary(page: Fetch) -> None:
+    """Human-readable progress on stderr, so stdout stays clean JSON."""
+    for hop in page.chain:
+        arrow = "->" if hop.followed else "-x"
+        note = f"  ({hop.blocked_reason}, not followed)" if hop.blocked_reason else ""
+        typer.echo(f"{hop.status} {hop.url} {arrow} {hop.location}{note}", err=True)
+    if page.response is not None:
+        resp = page.response
+        size = f"{resp.body_bytes} bytes" + (", truncated" if resp.truncated else "")
+        typer.echo(f"{resp.status} {resp.url}  ({size}, {resp.elapsed_ms} ms)", err=True)
+    if page.error:
+        typer.echo(f"error: {page.error}", err=True)

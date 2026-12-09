@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.*
+htmlcov/
+
+# Build output
+/dist/
+
+# Scan output and local scope files (may name real hosts)
+/reports/
+scope.yaml

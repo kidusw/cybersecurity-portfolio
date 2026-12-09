@@ -1,0 +1,49 @@
+# WebGuard task runner. Install just with: winget install Casey.Just
+# Run `just` to list recipes. Everything runs inside webguard/.venv via uv.
+
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# List available recipes
+default:
+    @just --list
+
+# Create or update .venv from uv.lock
+sync:
+    uv sync
+
+# Run unit tests
+test:
+    uv run pytest
+
+# Run unit tests with coverage
+cov:
+    uv run pytest --cov=webguard --cov-report=term-missing
+
+# Run lab integration tests (needs `just lab-up`, milestone 6)
+test-lab:
+    uv run pytest -m lab
+
+# Lint with ruff
+lint:
+    uv run ruff check .
+
+# Format with ruff
+fmt:
+    uv run ruff format .
+    uv run ruff check --fix .
+
+# Type-check with mypy (strict)
+typecheck:
+    uv run mypy
+
+# Everything CI runs
+check: lint typecheck test
+    uv run ruff format --check .
+
+# Build sdist and wheel into dist/
+build:
+    uv build
+
+# Remove build and cache output
+clean:
+    uv run python -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('dist', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'htmlcov')]"

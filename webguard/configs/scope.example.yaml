@@ -1,0 +1,21 @@
+# WebGuard scope file.
+#
+# Every scan needs one. WebGuard refuses to send any request to a host outside
+# this allow list, and checks every redirect hop the same way: a redirect to an
+# out-of-scope host is recorded in the report but never followed. Copy this
+# file to scope.yaml (which git ignores), then list only sites you own or have
+# written permission to test.
+#
+# Entries can be:
+#   - a hostname:          juice-shop          (that host only)
+#   - a wildcard:          "*.example.test"    (subdomains of example.test, not example.test itself)
+#   - a single IP:         127.0.0.1
+#   - a CIDR network:      172.29.0.0/24
+
+name: local docker lab
+
+allow:
+  - localhost
+  - 127.0.0.1
+  - "::1"
+  - 172.29.0.0/24       # lab/docker-compose.yml network
