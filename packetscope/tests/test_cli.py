@@ -140,3 +140,74 @@ def test_analyze_shows_dns_tables(tmp_path: Path) -> None:
     assert "example-c2.test" in result.stdout
     assert "in-addr.arpa (reverse lookups)" in result.stdout
     assert "TLDs on the rare-TLD list: .xyz (12 queries, 12 names)" in result.stdout
+
+
+RULES_DATA = Path(__file__).resolve().parent.parent / "testdata" / "rules"
+
+
+def test_analyze_prints_findings() -> None:
+    result = runner.invoke(app, ["analyze", str(RULES_DATA / "port_scan_vertical.pcap")])
+    assert result.exit_code == 0, result.output
+    assert "Findings (1 medium)" in result.stdout
+    assert "PS-PORT-SCAN" in result.stdout
+    assert "MITRE ATT&CK T1046" in result.stdout
+
+
+def test_analyze_without_findings_says_so() -> None:
+    result = runner.invoke(app, ["analyze", str(RULES_DATA / "busy_client.pcap")])
+    assert result.exit_code == 0, result.output
+    assert "No findings." in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("threshold", "code"), [("high", 1), ("HIGH", 1), ("low", 1), ("critical", 0)]
+)
+def test_fail_on(threshold: str, code: int) -> None:
+    capture = str(RULES_DATA / "cleartext_logins.pcap")
+    result = runner.invoke(app, ["analyze", capture, "--fail-on", threshold])
+    assert result.exit_code == code, result.output
+
+
+def test_fail_on_rejects_unknown_severity() -> None:
+    capture = str(RULES_DATA / "cleartext_logins.pcap")
+    result = runner.invoke(app, ["analyze", capture, "--fail-on", "urgent"])
+    assert result.exit_code == 2
+
+
+def test_rules_file_changes_the_result(tmp_path: Path) -> None:
+    rules = tmp_path / "rules.yaml"
+    rules.write_text("port_scan:\n  enabled: false\n", encoding="utf-8")
+    capture = str(RULES_DATA / "port_scan_vertical.pcap")
+    result = runner.invoke(app, ["analyze", capture, "--rules", str(rules), "--fail-on", "info"])
+    assert result.exit_code == 0, result.output
+    assert "No findings." in result.stdout
+
+
+def test_invalid_rules_file_is_a_usage_error(tmp_path: Path) -> None:
+    rules = tmp_path / "rules.yaml"
+    rules.write_text("port_scan:\n  min_port: 5\n", encoding="utf-8")
+    capture = str(RULES_DATA / "port_scan_vertical.pcap")
+    for args in (["analyze", capture, "--rules", str(rules)], ["rules", "--rules", str(rules)]):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 2
+        assert "port_scan.min_port" in result.output
+
+
+def test_rules_lists_every_rule() -> None:
+    from packetscope.rules import engine
+
+    result = runner.invoke(app, ["rules"])
+    assert result.exit_code == 0, result.output
+    for rule in engine.RULES:
+        assert rule.id in result.stdout
+    assert "min_ports=20" in result.stdout
+
+
+def test_rules_yaml_is_a_valid_rules_file(tmp_path: Path) -> None:
+    from packetscope.rules.config import RulesConfig, load
+
+    result = runner.invoke(app, ["rules", "--yaml"])
+    assert result.exit_code == 0, result.output
+    path = tmp_path / "rules.yaml"
+    path.write_text(result.stdout, encoding="utf-8")
+    assert load(path) == RulesConfig()

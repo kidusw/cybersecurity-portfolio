@@ -21,12 +21,20 @@ class Analysis:
     dns: dns.DnsStats
 
 
-def run(path: Path, progress: ProgressCallback | None = None) -> Analysis:
+def run(
+    path: Path,
+    progress: ProgressCallback | None = None,
+    rare_tlds: frozenset[str] | None = None,
+) -> Analysis:
     """Analyze the capture at path. Raises reader.CaptureError for non-captures."""
     events = Events()
     packets, stats = frame.build(path, progress, events)
     flow_table, flow_ids = flows.build(packets, events)
     packets["flow_id"] = flow_ids
     return Analysis(
-        stats=stats, packets=packets, flows=flow_table, events=events, dns=dns.analyze(events.dns)
+        stats=stats,
+        packets=packets,
+        flows=flow_table,
+        events=events,
+        dns=dns.analyze(events.dns, rare_tlds),
     )

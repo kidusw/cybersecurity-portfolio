@@ -60,6 +60,7 @@ def mask_user(user: str) -> str:
     return (user[:2] if len(user) > 2 else "") + "***"
 
 
+ANONYMOUS_USERS = frozenset({"anonymous", "ftp"})  # public FTP logins: not secrets, kept as-is
 MASKED_SECRET = "****"  # noqa: S105 - the mask shown instead of a secret, not a secret
 
 
@@ -250,7 +251,7 @@ def _ftp(at: Endpoints, body: bytes) -> list[FtpCommand]:
             continue
         command = verb.decode("ascii").upper()
         argument: str | None = text(arg) if arg else None
-        if command == "USER" and argument is not None:
+        if command == "USER" and argument is not None and argument.lower() not in ANONYMOUS_USERS:
             argument = clean(mask_user(arg.decode("utf-8", errors="replace")), 64)
         elif command == "PASS":
             argument = MASKED_SECRET

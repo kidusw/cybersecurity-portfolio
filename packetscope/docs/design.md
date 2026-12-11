@@ -127,20 +127,63 @@ Per **TLD**: queries, distinct names and clients, flagged when the TLD is on the
 
 ## Detection rules
 
-Every rule reads the shared analysis context (packets, flows, DNS stats) and its own config block, and returns findings. Each finding has `rule_id`, `severity`, `title`, an `explanation` sentence built from the actual numbers, `evidence` (hosts, ports, counts, first/last time, up to N example flows or names), and references. Default thresholds below are starting points, documented with their reasoning in `docs/detections.md`, and all overridable in YAML.
+Each rule is a small module in `rules/` that reads the analysis (packets, flows, DNS statistics, events) and its own settings, and returns findings. A finding has `rule_id`, `severity`, `title`, an `explanation` sentence built from the actual numbers and the thresholds they crossed, `evidence` (hosts, ports, counts, first and last time, up to 100 examples), and references. `rules/engine.py` runs the enabled rules and sorts findings most severe first.
 
 | Rule ID | Detects | Default logic | Severity | Reference |
 |---|---|---|---|---|
-| `PS-PORT-SCAN` | Vertical scan (one source, many ports on one host) and horizontal sweep (one source, one port, many hosts) | ≥ 20 distinct destination ports on one host, or ≥ 20 hosts on one port, within 60 s, where most attempts were `rejected`/`unanswered` or opened and closed with no data. Catches both SYN scans and connect scans like NetRecon's | medium | MITRE ATT&CK T1046 |
-| `PS-DNS-BURST` | A host making DNS queries far faster than normal | peak ≥ 100 queries per host per minute | low | T1071.004 |
-| `PS-DNS-TUNNEL` | Data encoded in DNS names, or DGA lookups | ≥ 20 unique subdomains under one parent with mean leftmost-label entropy ≥ 3.5 bits/char or length ≥ 40; or NXDOMAIN rate ≥ 50% over ≥ 20 responses | high | T1071.004, T1568.002 |
-| `PS-BEACON` | Regular check-ins to the same destination | ≥ 8 connections from one client to one `(ip, port)` spread over ≥ 5 minutes, with interval jitter (standard deviation ÷ mean) ≤ 0.15 | medium | TA0011 (T1071) |
-| `PS-UNUSUAL-PORT` | Well-known protocols on non-standard ports, and traffic to ports outside an allow list | app protocol does not match the port (HTTP not on 80/8080, TLS not on 443/8443/…) or destination port not in the configured list | low | T1571 |
-| `PS-CLEARTEXT-CREDS` | Credentials sent unencrypted | HTTP `Authorization: Basic`, HTTP request bodies or query strings with password-like field names, FTP `USER`/`PASS` | high | CWE-319 |
+| `PS-PORT-SCAN` | Vertical scan (one source, many ports on one host) and horizontal sweep (one source, one port, many hosts) | ≥ 20 distinct ports on one host, or ≥ 20 hosts on one port, inside a sliding 60 s window, counting only TCP attempts that carried no data: refused, unanswered, or opened and immediately closed or reset. Catches SYN scans and connect scans like NetRecon's | medium | T1046 |
+| `PS-DNS-BURST` | A host making DNS queries far faster than normal | ≥ 100 queries in any 60 s | low | T1071.004 |
+| `PS-DNS-TUNNEL` | Data encoded in DNS names | ≥ 20 distinct names under one parent domain, and either mean first-label entropy ≥ 4.0 bits/char, or labels ≥ 40 characters with entropy ≥ 3.5 | high | T1071.004, T1048 |
+| `PS-DNS-NXDOMAIN` | Most lookups failing, as DGA malware's do | NXDOMAIN ≥ 50% of ≥ 20 answered lookups by one host | medium | T1568.002 |
+| `PS-BEACON` | Regular check-ins to the same destination | ≥ 8 check-ins from one client to one (server, port, protocol) over ≥ 5 minutes, mean gap ≥ 5 s, jitter (standard deviation ÷ mean of the gaps) ≤ 0.15 | medium | T1071, T1573 |
+| `PS-UNUSUAL-PORT` | A protocol on a port it does not normally use | the application seen in the payload (HTTP, TLS, DNS, FTP) on a server port outside its expected list; data on 443/8443 that never began with a TLS ClientHello; optionally, any server port outside an allow list | low | T1571 |
+| `PS-CLEARTEXT-CREDS` | Credentials sent unencrypted | HTTP `Authorization` (Basic or another scheme), password-like query or form field names, FTP `USER`/`PASS` (anonymous FTP excepted) | high | CWE-319 |
 
-Beaconing uses the gaps between connection start times. Jitter as a coefficient of variation makes the rule independent of the interval: a 60 s beacon with ±3 s jitter and a 5 s beacon with ±0.25 s both score 0.05. Real malware adds random jitter, so the default threshold is loose; a configurable allow list keeps NTP, update checks and monitoring agents from flooding the report.
+**Why these definitions:**
 
-Credential masking happens in `extract`, before anything is stored: usernames keep their first two characters (`ad***`), passwords become `****`, and Basic auth is decoded only to apply the same masking. Raw values never reach a DataFrame.
+- **Port scan, "no data".** A busy browser opens hundreds of connections, but it sends data on them; a scan does not. Counting only data-less attempts is what separates the two in the `busy_client` capture. The sliding window keeps a slow trickle of failures over a day from being called a scan; a slow scan can evade it, and `window_s` widens it.
+- **DNS tunnel, two paths.** Base32 and base64 data scores 4.4 to 4.7 bits per character and readable hostnames 3.0 to 3.7, so 4.0 separates them. Hex-encoded data scores only 3.6 to 3.8, inside the readable range, so hex is caught by its length instead: readable labels of 40+ characters are rare, and 20 distinct ones under one domain rarer still. Measured values are in the tests.
+- **Beaconing, check-ins.** A TCP check-in is a connection start. UDP has no connections, and an implant that reuses its source port stays one long "flow", so a UDP check-in is a burst of client packets (gaps under 1 s merge). Jitter as a coefficient of variation is independent of the interval: a 60 s beacon with ±3 s jitter and a 5 s beacon with ±0.25 s both score 0.05. Implants can add large random jitter to evade this, which is a stated limit. Protocols periodic by design (DNS, NTP, NetBIOS, SSDP, mDNS, LLMNR) are allowed by default, and hosts or ports can be added.
+- **Unusual port, from the payload.** The application comes from what the bytes are, not the port number, so a TLS session on 4444 or something that is not TLS on 443 shows up. A flow captured mid-stream is not judged, because its ClientHello was missed.
+
+Credential masking happens in `extract`, before anything is stored: usernames keep their first two characters (`ad***`), passwords and tokens become `****`, and Basic auth is decoded only to apply the same masking. Raw values never reach a DataFrame or a finding; a test searches every finding for the secrets in the test capture.
+
+### Rules file
+
+The rules file is YAML. Every key is optional and overrides only what it names; unknown keys and out-of-range values are errors that name the key (`port_scan.min_port: Extra inputs are not permitted`), so a typo cannot silently turn a rule off. `packetscope rules` lists the rules and their settings, and `packetscope rules --yaml` prints the defaults as a file to edit.
+
+```yaml
+port_scan:
+  min_ports: 50          # a noisy network
+beacon:
+  allow_hosts: [192.0.2.30]   # the monitoring server
+dns_tunnel:
+  allow_domains: [example-cdn.test]
+cleartext_creds:
+  severity: critical
+rare_tlds: [zip, mov, xyz]   # replaces the bundled list
+```
+
+### Test captures
+
+`testdata/rules/` holds one capture per scenario, generated by `make_testdata.py`: positive ones must raise exactly their rules, negative ones nothing at all.
+
+| Capture | Must raise |
+|---|---|
+| `port_scan_vertical` (30-port connect scan: open, closed, filtered) | `PS-PORT-SCAN` |
+| `port_sweep` (port 445 on 25 hosts) | `PS-PORT-SCAN` |
+| `busy_client` (40 HTTPS connections to 30 servers in a minute, 3 refused) | nothing |
+| `beacon` (HTTPS every 60 s ± 2 s, 12 times) | `PS-BEACON` |
+| `irregular_visits` (12 visits at human times; NTP every 64 s) | nothing |
+| `unusual_ports` (HTTP on 8081, TLS on 4444, non-TLS on 443) | `PS-UNUSUAL-PORT` |
+| `usual_ports` (HTTP on 80/8080, TLS on 443/8443, a mid-stream 443 flow) | nothing |
+| `cleartext_logins` (FTP login, HTTP Basic, token in a URL, password form) | `PS-CLEARTEXT-CREDS`, and `PS-UNUSUAL-PORT` for the HTTP on 8081 |
+| `safe_logins` (anonymous FTP, HTTP without credentials, login over TLS) | nothing |
+| `dns_tunnel` (60 base32 TXT lookups) | `PS-DNS-TUNNEL` |
+| `dns_hex_tunnel` (30 lookups with 60-character hex labels) | `PS-DNS-TUNNEL` |
+| `dns_dga` (40 generated `.xyz` names, all NXDOMAIN) | `PS-DNS-NXDOMAIN` |
+| `dns_burst` (150 readable names in 45 s) | `PS-DNS-BURST` |
+| `dns_normal` (browsing, a CDN with 30 long readable names, 2 failures) | nothing |
 
 ## Reports
 
@@ -176,7 +219,7 @@ Dev: pytest, pytest-cov, ruff, mypy, pandas-stubs, types-PyYAML.
 ## Testing strategy
 
 - **Crafted captures:** tests build packets with Scapy (`Ether()/IP()/TCP(flags="S")`…), write them to `tmp_path` with `wrpcap`, and run the real reader on them, so every test exercises the same path as a real file.
-- **Positive and negative captures per rule:** e.g. a vertical scan must trigger `PS-PORT-SCAN`; a busy web client opening 30 connections to one port must not. A 60 s beacon with 5% jitter must trigger `PS-BEACON`; a user browsing irregularly must not.
+- **Positive and negative captures per rule:** committed in `testdata/rules/` (table above); every rule has at least one positive capture and there are five negative ones that look a little like attacks.
 - **Robustness:** empty file, a non-pcap file, a capture truncated mid-record, a packet with garbage after the IP header, a TLS record whose lengths lie. None may raise.
 - **Committed fixtures in `testdata/`:** small captures generated by a script in the repo, plus a lab capture of a NetRecon scan for the end-to-end demo test.
 - **Golden JSON** for the report schema.

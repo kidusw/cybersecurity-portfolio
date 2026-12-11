@@ -120,11 +120,11 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 - [x] Bidirectional flows with TCP state
 - [x] Summaries: top talkers, conversations, protocol mix
 - [x] DNS analysis
-- [ ] Six detection rules, YAML-configurable, each with positive and negative test captures
-- [ ] Cleartext credentials masked everywhere
+- [x] Seven detection rules (DNS tunneling and DGA became two), YAML-configurable, each with positive and negative test captures
+- [x] Cleartext credentials masked everywhere
 - [ ] Terminal, JSON, CSV and HTML reports
 - [ ] NetRecon-scan demo capture detected
-- [ ] GitHub Actions CI (Linux + Windows)
+- [x] GitHub Actions CI (Linux + Windows)
 - [ ] README, sample reports, HTML report screenshot
 
 ## Portfolio deliverables

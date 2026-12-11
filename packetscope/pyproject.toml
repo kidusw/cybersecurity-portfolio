@@ -1,6 +1,6 @@
 [project]
 name = "packetscope"
-version = "0.1.0"
+version = "0.2.0"
 description = "PCAP analyzer: who talked to whom over which protocols, plus explainable rule-based detections"
 readme = "README.md"
 license = "MIT"

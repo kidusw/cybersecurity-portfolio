@@ -10,6 +10,7 @@ from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
+from rich.padding import Padding
 from rich.progress import BarColumn, DownloadColumn, Progress, TimeRemainingColumn
 from rich.table import Table
 from rich.text import Text
@@ -19,12 +20,16 @@ from packetscope.models import (
     Applications,
     DnsDomain,
     DnsHost,
+    Finding,
     FlowSummary,
     ProtocolShare,
+    Severity,
     Talker,
     TldUse,
 )
 from packetscope.reader import CaptureError, CaptureStats, ProgressCallback
+from packetscope.rules import config as rules_config
+from packetscope.rules import engine
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
 EXIT_FINDINGS = 1
@@ -71,15 +76,33 @@ def analyze(
     top: Annotated[
         int, typer.Option("--top", "-n", min=1, max=1000, help="Rows in the top-N tables.")
     ] = 10,
+    rules: Annotated[
+        Path | None,
+        typer.Option("--rules", "-r", help="YAML rules file (see `packetscope rules --yaml`)."),
+    ] = None,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option(
+            "--fail-on",
+            help="Exit with code 1 if any finding is at this severity or above.",
+            case_sensitive=False,
+        ),
+    ] = None,
 ) -> None:
-    """Read a capture and summarize it. Never sends traffic."""
+    """Read a capture, summarize it and report suspicious patterns. Never sends traffic."""
     if not capture.is_file():
         _fail(f"{capture}: no such file", EXIT_USAGE)
     try:
+        config = rules_config.load(rules)
+    except rules_config.ConfigError as err:
+        _fail(str(err), EXIT_USAGE)
+    rare = None if config.rare_tlds is None else frozenset(config.rare_tlds)
+    try:
         with _progress(Console(stderr=True)) as progress:
-            result = analysis.run(capture, progress)
+            result = analysis.run(capture, progress, rare)
     except CaptureError as err:
         _fail(str(err), EXIT_UNREADABLE)
+    findings = engine.run(result, config)
     console = _output_console()
     _print_overview(console, result.stats)
     _print_protocols(console, summary.protocol_mix(result.packets))
@@ -90,6 +113,88 @@ def analyze(
     _print_dns_hosts(console, summary.dns_hosts(result.dns, top))
     _print_dns_domains(console, summary.dns_domains(result.dns, top))
     _print_rare_tlds(console, summary.rare_tlds(result.dns))
+    _print_findings(console, findings)
+    if fail_on is not None and engine.at_or_above(findings, fail_on):
+        raise typer.Exit(EXIT_FINDINGS)
+
+
+@app.command("rules")
+def list_rules(
+    rules: Annotated[
+        Path | None, typer.Option("--rules", "-r", help="Show the settings from this file.")
+    ] = None,
+    as_yaml: Annotated[
+        bool, typer.Option("--yaml", help="Print the settings as a rules file to edit.")
+    ] = False,
+) -> None:
+    """List the detection rules and their settings."""
+    try:
+        config = rules_config.load(rules)
+    except rules_config.ConfigError as err:
+        _fail(str(err), EXIT_USAGE)
+    if as_yaml:
+        sys.stdout.write(rules_config.to_yaml(config))
+        return
+    console = _output_console()
+    table = Table(title="Detection rules", title_justify="left")
+    table.add_column("Rule", no_wrap=True)
+    table.add_column("Severity")
+    table.add_column("On")
+    table.add_column("Detects", overflow="fold")
+    table.add_column("Settings", overflow="fold")
+    table.add_column("Reference", no_wrap=True)
+    for rule in engine.RULES:
+        settings = engine.settings(config, rule)
+        values = settings.model_dump(mode="json", exclude={"enabled", "severity"})
+        table.add_row(
+            f"{rule.id}\n[dim]{rule.key}[/]",
+            settings.severity.value,
+            "yes" if settings.enabled else "[dim]no[/]",
+            rule.detects,
+            _plain(", ".join(f"{k}={_setting(v)}" for k, v in values.items())),
+            "\n".join(r.id for r in rule.references),
+        )
+    console.print(table)
+
+
+def _setting(value: object) -> str:
+    if isinstance(value, list):
+        return "[" + ", ".join(str(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + "; ".join(f"{k}: {_setting(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+SEVERITY_STYLES = {
+    Severity.CRITICAL: "bold white on red",
+    Severity.HIGH: "bold red",
+    Severity.MEDIUM: "yellow",
+    Severity.LOW: "cyan",
+    Severity.INFO: "dim",
+}
+
+
+def _print_findings(console: Console, findings: list[Finding]) -> None:
+    if not findings:
+        console.print("\n[green]No findings.[/] No rule's thresholds were reached.")
+        return
+    counts = {s: sum(f.severity is s for f in findings) for s in Severity}
+    tally = ", ".join(f"{n} {s.value}" for s, n in counts.items() if n)
+    console.print(f"\n[bold]Findings[/] ({tally})")
+    for finding in findings:
+        style = SEVERITY_STYLES[finding.severity]
+        head = Text()
+        head.append(f"{finding.severity.value.upper():<8}", style=style)
+        head.append(f" {finding.rule_id}  ", style="bold")
+        head.append(finding.title)
+        console.print(head)
+        console.print(Padding(Text(finding.explanation), (0, 0, 0, 2), expand=False))
+        refs = ", ".join(
+            r.id if r.id.startswith(r.framework) else f"{r.framework} {r.id}"
+            for r in finding.references
+        )
+        if refs:
+            console.print(Padding(Text(refs, style="dim"), (0, 0, 0, 2), expand=False))
 
 
 def _output_console() -> Console:
