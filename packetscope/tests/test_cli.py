@@ -89,3 +89,32 @@ def test_analyze_lists_malformed_reasons() -> None:
     result = runner.invoke(app, ["analyze", str(TESTDATA / "malformed.pcap")])
     assert "1 x ipv4 header cut short" in result.stdout
     assert "malformed" in result.stdout  # as a row in the protocol table
+
+
+def test_analyze_shows_applications_states_and_flows() -> None:
+    result = runner.invoke(app, ["analyze", str(TESTDATA / "mixed.pcap")])
+    assert result.exit_code == 0, result.output
+    assert "Applications" in result.stdout
+    assert "1 NXDOMAIN" in result.stdout
+    assert "1 with a server name" in result.stdout
+    assert "TCP connections: 2 closed" in result.stdout
+    assert "Top flows" in result.stdout
+    assert "192.0.2.10:40001" in result.stdout
+    assert "[2001:db8::53]:53" in result.stdout
+    assert "www.example.test" in result.stdout
+
+
+def test_capture_text_is_not_rich_markup(tmp_path: Path) -> None:
+    from scapy.utils import wrpcap
+
+    from tests import captures
+
+    request = b"GET / HTTP/1.1\r\nHost: [bold red]evil[/bold red] [link=http://x]y\x1b[2J\r\n\r\n"
+    pkt = captures.tcp(captures.CLIENT, 40000, captures.WEB, 80, "PA", 0, request)
+    path = tmp_path / "x.pcap"
+    wrpcap(str(path), [pkt])
+    result = runner.invoke(app, ["analyze", str(path)])
+    assert result.exit_code == 0, result.output
+    assert "[bold red]evil[/bold red]" in result.stdout  # shown literally, not styled
+    assert "\x1b" not in result.stdout  # the ESC byte was escaped by extract.clean
+    assert "\\x1b[2J" in result.stdout

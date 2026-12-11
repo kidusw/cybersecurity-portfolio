@@ -2,7 +2,7 @@
 
 PCAP analyzer, written in Python. PacketScope reads a packet capture and answers two questions: who talked to whom, over which protocols, and what in this traffic looks suspicious, and why. Detections are rule-based, configurable in YAML, and every finding explains itself with the numbers behind it.
 
-> **Status: in development (milestone 2: packet metadata).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (v0.1.0: capture reading, protocols and flows; detections arrive in v0.2.0).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Usage so far
 
@@ -10,9 +10,17 @@ PCAP analyzer, written in Python. PacketScope reads a packet capture and answers
 uv run packetscope analyze capture.pcapng
 ```
 
-prints the capture's format, link type, packet and byte counts, time span, how many packets could not be decoded and why, the protocol mix, and the top talkers by bytes (`--top N`, default 10). Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
+prints:
 
-Headers are decoded by PacketScope's own bounds-checked parser (checked against Scapy and fuzzed), about 37,000 packets per second.
+- the capture's format, link type, packet and byte counts, time span, and how many packets could not be decoded and why;
+- the protocol mix;
+- what the payloads showed: DNS queries and responses (with NXDOMAIN count), HTTP requests, TLS ClientHellos with server names, FTP commands;
+- TCP connections by state (established, closed, reset, rejected, unanswered, mid-stream);
+- the top talkers and the top flows by bytes (`--top N`, default 10), each flow with client, server, application, state and TLS server name or HTTP Host.
+
+Credentials seen in cleartext (HTTP Basic, FTP USER/PASS) are masked before they are stored, and text from the capture is escaped before it is printed. Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
+
+Headers and TLS ClientHellos are decoded by PacketScope's own bounds-checked parsers (checked against Scapy and fuzzed); DNS by Scapy. Speed is 7,000 to 35,000 packets per second depending on how much of the capture is DNS ([details](docs/PLAN.md#limits-documented-not-hidden)).
 
 ## Development
 

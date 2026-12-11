@@ -21,7 +21,7 @@ reader.read(path) ── Scapy RawPcapReader, one record at a time ──► Raw
    ▼
 decode.decode(linktype, bytes) ──► Decoded header fields, or how far it got and why
    │                                (malformed: counted, never fatal)
-   ├─► extract (milestone 3): app events from the payload:
+   ├─► extract: app events from the payload:
    │      DnsEvent (Scapy's DNS layer), HttpRequest, TlsHello, FtpCommand
    ▼
 frame.build(path) ──► packets DataFrame (no payload)      events lists
@@ -42,7 +42,8 @@ Report (Pydantic) ──► terminal (Rich) / JSON / CSV / HTML
 | `cli.py` | Typer app: `analyze FILE [--rules] [-o] [--format] [--fail-on] [--top N]`, `rules` (list rules and defaults), `--version` |
 | `reader.py` | Open the file, detect pcap/pcapng, stream raw records (timestamp, wire length, link type, bytes) with Scapy's `RawPcapReader`, detect truncation, progress callback. The only module that opens captures |
 | `decode.py` | Bounds-checked decoding of link (Ethernet with VLAN tags, Linux SLL/SLL2, BSD loopback, raw IP), IPv4/IPv6 (options, extension headers, fragments) and TCP/UDP/ICMP headers from bytes. Standard library only; never raises on bad bytes |
-| `extract.py` | Milestone 3: application events from payloads. Scapy decodes DNS here; HTTP, TLS and FTP are parsed directly |
+| `extract.py` | Application events from payloads (DNS via Scapy; HTTP, TLS ClientHello and FTP parsed directly), text sanitizing and credential masking |
+| `analysis.py` | Runs the pipeline for one capture: read, decode, extract, flows |
 | `tlshello.py` | Bounds-checked parser for a TLS ClientHello's SNI from raw bytes (no Scapy TLS layer: it is slow and heavy for one field) |
 | `frame.py` | Read + decode every packet into a DataFrame with pinned dtypes |
 | `flows.py` | Bidirectional flows and TCP connection state |
@@ -65,33 +66,41 @@ Report (Pydantic) ──► terminal (Rich) / JSON / CSV / HTML
 
 ## Packet metadata
 
-One DataFrame row per packet, columns and dtypes pinned in `frame.COLUMNS`: `ts`, `length` (wire), `caplen` (captured), `src_mac`, `dst_mac`, `vlan`, `ip_version`, `src`, `dst`, `ttl`, `proto` (`tcp`, `udp`, `icmp`, `icmpv6`, `arp`, `ip-<n>`, `eth-0x<n>`), `fragment`, `sport`, `dport`, `tcp_flags` (same letters as Scapy, e.g. `SA`), `icmp_type`, `icmp_code`, `payload_len`, `malformed` (the reason, or missing). Integers are nullable, because an ARP frame has no ports. Repeated strings (addresses, protocol, flags) are categoricals: 115,000 rows take 6.6 MB instead of 43.8 MB as plain strings. Payload bytes are never stored; milestone 3's app-layer peeks read them and keep only the fields below.
+One DataFrame row per packet, columns and dtypes pinned in `frame.COLUMNS`: `ts`, `length` (wire), `caplen` (captured), `src_mac`, `dst_mac`, `vlan`, `ip_version`, `src`, `dst`, `ttl`, `proto` (`tcp`, `udp`, `icmp`, `icmpv6`, `arp`, `ip-<n>`, `eth-0x<n>`), `fragment`, `sport`, `dport`, `tcp_flags` (same letters as Scapy, e.g. `SA`), `icmp_type`, `icmp_code`, `payload_len`, `malformed` (the reason, or missing), `app` (`dns`, `http`, `tls`, `ftp` when the payload showed it), and after flow building `flow_id`. Integers are nullable, because an ARP frame has no ports. Repeated strings (addresses, protocol, flags) are categoricals: 115,000 rows take 6.6 MB instead of 43.8 MB as plain strings. Payload bytes are never stored; the app-layer peeks in `extract.py` read them and keep only the fields below.
 
 App-layer peeks run only on the first payload of a packet, with no stream reassembly:
 
 | Event | Recognized by | Fields kept |
 |---|---|---|
-| `DnsEvent` | UDP or TCP port 53 / 5353 parsed by Scapy's DNS layer | id, qname, qtype, rcode, is_response, answer count, src, dst, ts |
-| `HttpRequest` | payload starts with an HTTP/1.x method and contains ` HTTP/1.` | method, host, path (query string dropped), user agent, has_authorization, ts, flow |
-| `TlsHello` | TLS record type 22, handshake type 1 | SNI, TLS version offered, ts, flow |
-| `FtpCommand` | TCP payload on a flow to port 21 | command, and for USER/PASS only the masked argument |
+| `DnsEvent` | UDP or TCP (2-byte length prefix) on port 53 or 5353, decoded by Scapy's DNS layer | id, response or query, qname (lower case, no trailing dot), qtype, rcode, answer count, A/AAAA answer addresses (at most 32) |
+| `HttpRequest` | an HTTP/1.x request line (known method, target, `HTTP/1.x`) at the start of a TCP payload, on any port | method, Host, path (query string dropped), User-Agent, Authorization scheme, masked credential (`ad***:****` for Basic, `****` otherwise), names (never values) of password-like query or form fields |
+| `TlsHello` | TLS handshake record holding a ClientHello, on any TCP port (`tlshello.py`) | SNI, highest version offered (`supported_versions` wins over the legacy field, GREASE ignored), whether the whole hello was captured |
+| `FtpCommand` | client payload to TCP port 21 | command; the argument, masked for USER (`ad***`) and PASS (`****`) |
 
-The application protocol of a packet (`app`) is decided by content first and port second, so HTTP on port 8081 is `http`, and port 443 traffic that is not TLS is flagged by the protocol/port mismatch rule.
+Every event also records where it came from (packet row, time, addresses, ports), so it joins to its flow. Port-53 payloads too short or too broken for Scapy are counted as `dns_errors`, never raised. Scapy's DNS decoding costs about 145 µs a packet; see PLAN.md, Limits.
+
+Text from a capture is untrusted. `extract.clean()` escapes control characters as `\xNN` (so an ESC byte in a hostname cannot drive the analyst's terminal) and caps lengths (256 characters, 512 for paths). Display layers add their own escaping: the terminal passes capture strings to Rich as plain `Text`, never as markup, so a Host header like `[link=...]` prints literally; the HTML report will rely on Jinja2 autoescape.
+
+The application protocol of a packet (`app`) comes from content, not ports, so HTTP on port 8081 is `http`. Each flow also gets a `service` from its server port (`https` for 443), so a flow whose `app` disagrees with its `service` is what the protocol/port mismatch rule looks for.
 
 ## Flows
 
-A flow is the bidirectional 5-tuple `(proto, a_ip, a_port, b_ip, b_port)` with the endpoints in canonical order (the lower `(ip, port)` first), so both directions land in one flow. The **client** is whoever sent the first packet, or the SYN sender when a SYN is seen. Per flow: first/last timestamp, packets and bytes in each direction, application protocol, and for TCP a state:
+A flow is the bidirectional 5-tuple `(proto, a_ip, a_port, b_ip, b_port)` with the endpoints in canonical order (the lower `(ip, port)` first), so both directions land in one flow. ICMP and other traffic without ports is grouped per address pair; non-IP frames belong to no flow. Packets are processed in timestamp order, so a capture written slightly out of order still pairs a SYN with its SYN-ACK.
+
+The **client** is the SYN sender when a SYN is seen (the receiver of a SYN-ACK if only that was captured). Otherwise the side on a well-known or listed service port is the server, so a capture that starts mid-connection with the server talking first still names the right client.
+
+Per flow (`flows.COLUMNS`): client and server address and port, first/last time, duration, packets, wire bytes and payload bytes in each direction, SYNs from the client (more than one means retransmissions), `app` (first app label in the flow), `service` (the server port's usual service), `name` (first TLS server name, else HTTP Host), and for TCP a state:
 
 | State | Seen |
 |---|---|
-| `established` | SYN, SYN-ACK, ACK |
-| `rejected` | SYN answered by RST |
-| `unanswered` | SYN only |
+| `established` | SYN-ACK from the server, not yet closed (open at the end of the capture) |
+| `rejected` | SYN answered by RST from the server: a closed port |
+| `unanswered` | SYN, retransmitted or not, never answered: a filtered port or a dead host |
 | `reset` | established, then RST |
 | `closed` | established, then FIN from both sides |
 | `midstream` | no SYN in the capture (it started before the capture) |
 
-A new SYN on the same 5-tuple after the previous connection closed starts a new flow (port reuse), so each flow is one connection.
+A new SYN on the same 5-tuple after the previous connection closed or was reset starts a new flow (port reuse), and so does traffic after 600 s of silence (120 s for UDP and ICMP), so each TCP flow is one connection. A NetRecon connect scan therefore looks like this: open ports `reset` (handshake, then the scanner's RST) with no payload, closed ports `rejected`, filtered ports `unanswered`.
 
 ## DNS analysis
 

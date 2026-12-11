@@ -65,3 +65,38 @@ def test_top_talkers_limit_and_tie_order(tmp_path: Path) -> None:
 def test_empty() -> None:
     assert summary.protocol_mix(frame.empty()) == []
     assert summary.top_talkers(frame.empty()) == []
+
+
+def test_applications_states_and_top_flows(tmp_path: Path) -> None:
+    from packetscope import analysis
+
+    path = tmp_path / "x.pcap"
+    pkts = [*captures.mixed(), *captures.connect_scan(start=10), *captures.ftp_login(start=20)]
+    wrpcap(str(path), pkts)
+    result = analysis.run(path)
+
+    apps = summary.applications(result.events)
+    assert (apps.dns_queries, apps.dns_responses, apps.dns_nxdomain) == (3, 2, 1)
+    assert (apps.http_requests, apps.tls_client_hellos, apps.tls_with_sni) == (1, 1, 1)
+    assert apps.ftp_commands == 3
+
+    assert summary.connection_states(result.flows) == {
+        "established": 1,  # the FTP session, still open
+        "closed": 2,
+        "reset": 2,
+        "rejected": 2,
+        "unanswered": 1,
+    }
+
+    top = summary.top_flows(result.flows, n=3)
+    assert len(top) == 3
+    assert [f.bytes for f in top] == sorted((f.bytes for f in top), reverse=True)
+    assert top[0].app == "ftp"
+    assert (top[0].client, top[0].server_port, top[0].state) == (captures.CLIENT, 21, "established")
+
+
+def test_empty_flow_summaries() -> None:
+    from packetscope import flows
+
+    assert summary.top_flows(flows.empty()) == []
+    assert summary.connection_states(flows.empty()) == {}

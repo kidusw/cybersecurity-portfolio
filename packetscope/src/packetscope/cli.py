@@ -12,15 +12,18 @@ import typer
 from rich.console import Console
 from rich.progress import BarColumn, DownloadColumn, Progress, TimeRemainingColumn
 from rich.table import Table
+from rich.text import Text
 
-from packetscope import __version__, frame, summary
-from packetscope.models import ProtocolShare, Talker
+from packetscope import __version__, analysis, summary
+from packetscope.models import Applications, FlowSummary, ProtocolShare, Talker
 from packetscope.reader import CaptureError, CaptureStats, ProgressCallback
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
 EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_UNREADABLE = 3
+
+PIPE_WIDTH = 120
 
 app = typer.Typer(
     name="packetscope",
@@ -66,13 +69,24 @@ def analyze(
         _fail(f"{capture}: no such file", EXIT_USAGE)
     try:
         with _progress(Console(stderr=True)) as progress:
-            packets, stats = frame.build(capture, progress)
+            result = analysis.run(capture, progress)
     except CaptureError as err:
         _fail(str(err), EXIT_UNREADABLE)
+    console = _output_console()
+    _print_overview(console, result.stats)
+    _print_protocols(console, summary.protocol_mix(result.packets))
+    _print_applications(console, summary.applications(result.events))
+    _print_states(console, summary.connection_states(result.flows))
+    _print_talkers(console, summary.top_talkers(result.packets, top))
+    _print_flows(console, summary.top_flows(result.flows, top))
+
+
+def _output_console() -> Console:
+    """stdout. A terminal sets its own width; files and pipes get 120 columns, not 80."""
     console = Console()
-    _print_overview(console, stats)
-    _print_protocols(console, summary.protocol_mix(packets))
-    _print_talkers(console, summary.top_talkers(packets, top))
+    if not console.is_terminal:
+        console = Console(width=PIPE_WIDTH)
+    return console
 
 
 def _fail(message: str, code: int) -> NoReturn:
@@ -147,7 +161,7 @@ def _print_talkers(console: Console, talkers: list[Talker]) -> None:
     if not talkers:
         return
     table = Table(title="Top talkers (by bytes)", title_justify="left")
-    table.add_column("Address")
+    table.add_column("Address", overflow="fold")
     table.add_column("Sent", justify="right")
     table.add_column("Received", justify="right")
     table.add_column("Packets out/in", justify="right")
@@ -159,5 +173,69 @@ def _print_talkers(console: Console, talkers: list[Talker]) -> None:
             f"{t.bytes_received:,}",
             f"{t.packets_sent:,} / {t.packets_received:,}",
             f"{t.peers:,}",
+        )
+    console.print(table)
+
+
+def _plain(value: str | None) -> Text:
+    """Text from a capture, shown literally: Rich would otherwise read [..] as markup."""
+    return Text(value if value is not None else "-")
+
+
+def _endpoint(address: str, port: int | None) -> str:
+    if port is None:
+        return address
+    return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
+
+
+def _print_applications(console: Console, apps: Applications) -> None:
+    rows = [
+        ("DNS queries", apps.dns_queries, ""),
+        ("DNS responses", apps.dns_responses, f"{apps.dns_nxdomain:,} NXDOMAIN"),
+        ("DNS undecodable", apps.dns_undecodable, "port 53/5353 payloads that are not DNS"),
+        ("HTTP requests", apps.http_requests, ""),
+        ("TLS ClientHellos", apps.tls_client_hellos, f"{apps.tls_with_sni:,} with a server name"),
+        ("FTP commands", apps.ftp_commands, ""),
+    ]
+    rows = [row for row in rows if row[1]]
+    if not rows:
+        return
+    table = Table(title="Applications (seen in payloads)", title_justify="left")
+    table.add_column("What")
+    table.add_column("Count", justify="right")
+    table.add_column("Detail")
+    for what, count, detail in rows:
+        table.add_row(what, f"{count:,}", detail)
+    console.print(table)
+
+
+def _print_states(console: Console, states: dict[str, int]) -> None:
+    if not states:
+        return
+    line = ", ".join(f"{count:,} {state}" for state, count in states.items())
+    console.print(Text(f"TCP connections: {line}"))
+
+
+def _print_flows(console: Console, flows: list[FlowSummary]) -> None:
+    if not flows:
+        return
+    table = Table(title="Top flows (by bytes)", title_justify="left")
+    # Addresses and names wrap rather than being cut short with an ellipsis.
+    table.add_column("Client", overflow="fold", min_width=15)
+    table.add_column("Server", overflow="fold", min_width=15)
+    table.add_column("App")  # from the payload, else the port's usual service, else protocol
+    table.add_column("State")
+    table.add_column("Packets", justify="right")
+    table.add_column("Bytes", justify="right")
+    table.add_column("Name", overflow="fold", min_width=12)
+    for f in flows:
+        table.add_row(
+            _plain(_endpoint(f.client, f.client_port)),
+            _plain(_endpoint(f.server, f.server_port)),
+            _plain(f.app or (f"{f.service}?" if f.service else f.proto)),
+            _plain(f.state),
+            f"{f.packets:,}",
+            f"{f.bytes:,}",
+            _plain(f.name),
         )
     console.print(table)

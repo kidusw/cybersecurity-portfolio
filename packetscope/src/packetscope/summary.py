@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from packetscope.models import ProtocolShare, Talker
+from packetscope.extract import Events
+from packetscope.flows import STATES
+from packetscope.models import Applications, FlowSummary, ProtocolShare, Talker
 
+RCODE_NXDOMAIN = 3
 NO_IP = "non-ip"  # ARP, other ethertypes, and frames that did not decode as far as IP
 
 
@@ -64,3 +67,58 @@ def top_talkers(packets: pd.DataFrame, n: int = 10) -> list[Talker]:
         )
         for row in table.head(n).to_dict("records")
     ]
+
+
+def applications(events: Events) -> Applications:
+    responses = [e for e in events.dns if e.response]
+    return Applications(
+        dns_queries=len(events.dns) - len(responses),
+        dns_responses=len(responses),
+        dns_nxdomain=sum(1 for e in responses if e.rcode == RCODE_NXDOMAIN),
+        dns_undecodable=events.dns_errors,
+        http_requests=len(events.http),
+        tls_client_hellos=len(events.tls),
+        tls_with_sni=sum(1 for e in events.tls if e.sni),
+        ftp_commands=len(events.ftp),
+    )
+
+
+def connection_states(flows: pd.DataFrame) -> dict[str, int]:
+    """TCP flows per state, in the order of flows.STATES."""
+    counts = flows.loc[flows["proto"] == "tcp", "state"].value_counts()
+    return {state: int(counts.get(state, 0)) for state in STATES if counts.get(state, 0)}
+
+
+def top_flows(flows: pd.DataFrame, n: int = 10) -> list[FlowSummary]:
+    """The n flows that moved the most bytes."""
+    if flows.empty:
+        return []
+    table = flows.assign(
+        packets=flows["packets_c2s"] + flows["packets_s2c"],
+        bytes=flows["bytes_c2s"] + flows["bytes_s2c"],
+    ).sort_values(["bytes", "flow_id"], ascending=[False, True], kind="stable")
+    return [
+        FlowSummary(
+            proto=str(row["proto"]),
+            client=str(row["client"]),
+            client_port=_optional_int(row["client_port"]),
+            server=str(row["server"]),
+            server_port=_optional_int(row["server_port"]),
+            app=_optional_str(row["app"]),
+            service=_optional_str(row["service"]),
+            state=_optional_str(row["state"]),
+            name=_optional_str(row["name"]),
+            packets=int(row["packets"]),
+            bytes=int(row["bytes"]),
+            duration_s=float(row["duration_s"]),
+        )
+        for row in table.head(n).to_dict("records")
+    ]
+
+
+def _optional_int(value: object) -> int | None:
+    return None if pd.isna(value) else int(value)  # type: ignore[call-overload]
+
+
+def _optional_str(value: object) -> str | None:
+    return None if pd.isna(value) else str(value)

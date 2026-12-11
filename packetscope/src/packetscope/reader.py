@@ -38,6 +38,7 @@ PCAP_MAGICS = {
 PCAPNG_MAGIC = b"\x0a\x0d\x0d\x0a"  # section header block
 GZIP_MAGIC = b"\x1f\x8b"
 _TRUNCATION_HINTS = ("truncated", "too short", "invalid block")
+_READER_PREFIXES = ("Pcap:", "PcapNg:")
 _NS = 1_000_000_000
 
 ProgressCallback = Callable[[int, int], None]
@@ -167,8 +168,12 @@ def read(
         if span:
             stats.first_ts, stats.last_ts = to_datetime(span[0]), to_datetime(span[1])
         stats.warnings = handler.messages
+        # Only the file readers' own messages count: Scapy's DNS layer logs through
+        # the same logger while packets are decoded ("... too short" and the like).
         stats.truncated = any(
-            hint in m.lower() for m in handler.messages for hint in _TRUNCATION_HINTS
+            m.startswith(_READER_PREFIXES) and hint in m.lower()
+            for m in handler.messages
+            for hint in _TRUNCATION_HINTS
         )
 
 

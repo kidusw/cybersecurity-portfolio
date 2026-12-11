@@ -163,3 +163,75 @@ def malformed_ip() -> Any:
     """An Ethernet frame that announces IPv4 but carries three bytes of junk."""
     frame = Ether(src=CLIENT_MAC, dst=GATEWAY_MAC, type=0x0800) / Raw(b"\x45\x00\xff")
     return at(Ether(bytes(frame)), 5.0)
+
+
+def tcp(src: str, sport: int, dst: str, dport: int, flags: str, t: float, data: bytes = b"") -> Any:
+    """One TCP packet with fixed MACs, optionally carrying data."""
+    pkt = eth() / IP(src=src, dst=dst) / TCP(sport=sport, dport=dport, flags=flags)
+    return at(pkt / Raw(data) if data else pkt, t)
+
+
+SCANNER = "192.0.2.66"
+
+
+def connect_scan(
+    target: str = WEB,
+    open_ports: tuple[int, ...] = (22, 80),
+    closed_ports: tuple[int, ...] = (23, 25),
+    filtered_ports: tuple[int, ...] = (135,),
+    start: float = 0.0,
+) -> list[Any]:
+    """A TCP connect scan like NetRecon's: open ports complete the handshake and are
+    reset by the scanner, closed ports answer RST, filtered ports never answer."""
+    pkts: list[Any] = []
+    t = start
+    for i, port in enumerate(sorted((*open_ports, *closed_ports, *filtered_ports))):
+        sport = 50000 + i
+        t += 0.01
+        pkts.append(tcp(SCANNER, sport, target, port, "S", t))
+        if port in open_ports:
+            pkts.append(tcp(target, port, SCANNER, sport, "SA", t + 0.001))
+            pkts.append(tcp(SCANNER, sport, target, port, "A", t + 0.002))
+            pkts.append(tcp(SCANNER, sport, target, port, "RA", t + 0.003))
+        elif port in closed_ports:
+            pkts.append(tcp(target, port, SCANNER, sport, "RA", t + 0.001))
+        else:
+            pkts.append(tcp(SCANNER, sport, target, port, "S", t + 1.0))  # retransmission
+    return pkts
+
+
+def ftp_login(start: float = 0.0) -> list[Any]:
+    c, s = (CLIENT, 41000), (WEB, 21)
+    return [
+        tcp(*c, *s, "S", start),
+        tcp(*s, *c, "SA", start + 0.01),
+        tcp(*c, *s, "A", start + 0.02),
+        tcp(*s, *c, "PA", start + 0.03, b"220 FTP ready\r\n"),
+        tcp(*c, *s, "PA", start + 0.04, b"USER admin\r\n"),
+        tcp(*s, *c, "PA", start + 0.05, b"331 Password required\r\n"),
+        tcp(*c, *s, "PA", start + 0.06, b"PASS hunter2\r\n"),
+        tcp(*s, *c, "PA", start + 0.07, b"230 Logged in\r\n"),
+        tcp(*c, *s, "PA", start + 0.08, b"RETR report.pdf\r\n"),
+    ]
+
+
+def http_login(start: float = 0.0) -> list[Any]:
+    basic = b"Authorization: Basic YWRtaW5pc3RyYXRvcjpodW50ZXIy\r\n"  # administrator:hunter2
+    get = (
+        b"GET /admin?token=abc&page=2 HTTP/1.1\r\nHost: intranet.example.test\r\n" + basic + b"\r\n"
+    )
+    form = b"username=alice&password=hunter2&remember=1"
+    post = (
+        b"POST /login HTTP/1.1\r\nHost: intranet.example.test\r\n"
+        b"Content-Type: application/x-www-form-urlencoded\r\n"
+        b"Content-Length: " + str(len(form)).encode() + b"\r\n\r\n" + form
+    )
+    return [
+        tcp(CLIENT, 42000, WEB, 8081, "PA", start, get),
+        tcp(CLIENT, 42001, WEB, 80, "PA", start + 1, post),
+    ]
+
+
+def dns_over_tcp(start: float = 0.0) -> list[Any]:
+    msg = bytes(DNS(id=7, rd=1, qd=DNSQR(qname="big.example.test", qtype="TXT")))
+    return [tcp(CLIENT, 43000, RESOLVER, 53, "PA", start, len(msg).to_bytes(2, "big") + msg)]

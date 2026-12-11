@@ -105,7 +105,8 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 - Speed, measured on the development laptop with the same 115,000-packet (9.7 MB) capture:
   - Milestone 1, full Scapy dissection: 25.6 s, about 4,500 packets per second; 24.2 s of it was Scapy building packet objects, and stopping Scapy at layer 4 saved only 10%.
   - Milestone 2, Scapy's raw record reader plus PacketScope's own header decoder (decision from the milestone 1 review): 3.1 s to read, decode and build the DataFrame, about 37,000 packets per second; 5.7 s for the whole `analyze` command including Python start-up.
-  - So a 1-million-packet capture takes about half a minute. Scapy is still used for DNS in milestone 3, where it earns its cost.
+  - Milestone 3, adding application events and flows: 6.75 s to read, decode, extract and tabulate, plus 0.5 s for 10,004 flows, about 16,000 packets per second. The capture is 22% DNS, and Scapy's DNS decoding (about 145 µs a packet) is more than half of that time; HTTP, TLS and FTP parsing is cheap. Expect about 7,000 packets per second for a capture that is all DNS and about 35,000 for one with little DNS.
+  - So a 1-million-packet capture takes between half a minute and two and a half minutes depending on its DNS share. If DNS-heavy captures matter, a hand-written DNS parser (like `tlshello.py`) would remove most of the DNS cost.
 - Memory: one metadata row per packet, about 60 bytes with categorical columns (6.6 MB for 115,000 packets), so about 60 MB per million packets. Payloads are never kept. Larger captures can be cut first with `editcap`/`tshark`.
 - Single-packet inspection: an HTTP request or TLS ClientHello split across TCP segments is not reassembled, so a few may be missed.
 - Detections are heuristics with thresholds. Each finding says which numbers crossed which threshold so an analyst can judge it, and the thresholds are tunable per network.
@@ -115,9 +116,9 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 - [ ] Typer CLI (`analyze`, `rules`, `--version`, `--fail-on`)
 - [x] Streaming pcap/pcapng reader with error boundary and progress
 - [x] Packet metadata DataFrame
-- [ ] DNS, HTTP, TLS SNI and FTP extraction
-- [ ] Bidirectional flows with TCP state
-- [ ] Summaries: top talkers, conversations, protocol mix
+- [x] DNS, HTTP, TLS SNI and FTP extraction
+- [x] Bidirectional flows with TCP state
+- [x] Summaries: top talkers, conversations, protocol mix
 - [ ] DNS analysis
 - [ ] Six detection rules, YAML-configurable, each with positive and negative test captures
 - [ ] Cleartext credentials masked everywhere

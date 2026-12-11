@@ -76,3 +76,37 @@ class Talker(BaseModel):
     @property
     def bytes_total(self) -> int:
         return self.bytes_sent + self.bytes_received
+
+
+class FlowSummary(BaseModel):
+    """One flow (connection) in the top-flows table."""
+
+    model_config = ConfigDict(frozen=True)
+
+    proto: str
+    client: str
+    client_port: int | None
+    server: str
+    server_port: int | None
+    app: str | None  # from the payload
+    service: str | None  # from the server port
+    state: str | None  # TCP only
+    name: str | None  # TLS server name or HTTP Host
+    packets: int
+    bytes: int
+    duration_s: float
+
+
+class Applications(BaseModel):
+    """What the payloads showed, counted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    dns_queries: int
+    dns_responses: int
+    dns_nxdomain: int
+    dns_undecodable: int
+    http_requests: int
+    tls_client_hellos: int
+    tls_with_sni: int
+    ftp_commands: int

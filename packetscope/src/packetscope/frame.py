@@ -16,6 +16,7 @@ import pandas as pd
 
 from packetscope import reader
 from packetscope.decode import decode
+from packetscope.extract import Events, extract
 from packetscope.reader import CaptureStats, ProgressCallback
 
 COLUMNS: dict[str, str] = {
@@ -38,6 +39,7 @@ COLUMNS: dict[str, str] = {
     "icmp_code": "UInt8",
     "payload_len": "int64",
     "malformed": "category",  # why decoding stopped early; missing when it did not
+    "app": "category",  # dns, http, tls, ftp when the payload showed it (extract.py)
 }
 _DECODED_FIELDS = [
     "src_mac",
@@ -75,18 +77,26 @@ def _frame(columns: dict[str, list[Any]]) -> pd.DataFrame:
 
 
 def build(
-    path: Path, progress: ProgressCallback | None = None
+    path: Path,
+    progress: ProgressCallback | None = None,
+    events: Events | None = None,
 ) -> tuple[pd.DataFrame, CaptureStats]:
-    """Read and decode every packet in path. Raises reader.CaptureError for non-captures."""
+    """Read and decode every packet in path. Raises reader.CaptureError for non-captures.
+
+    Application events (DNS, HTTP, TLS, FTP) are appended to `events` if given.
+    """
+    if events is None:
+        events = Events()
     stats = CaptureStats(
         path=str(path), format=reader.detect_format(path), size_bytes=path.stat().st_size
     )
     columns: dict[str, list[Any]] = {name: [] for name in COLUMNS}
-    ts, length, caplen = columns["ts"], columns["length"], columns["caplen"]
+    ts, length, caplen, app = columns["ts"], columns["length"], columns["caplen"], columns["app"]
     decoded_columns = [(name, columns[name]) for name in _DECODED_FIELDS]
     reasons: Counter[str] = Counter()
     for pkt in reader.read(path, stats, progress):
         d = decode(pkt.linktype, pkt.data)
+        app.append(extract(len(ts), pkt.ts_ns, d, pkt.data, events))
         ts.append(pkt.ts_ns)
         length.append(pkt.wirelen or len(pkt.data))
         caplen.append(len(pkt.data))
