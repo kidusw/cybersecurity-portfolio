@@ -1,0 +1,80 @@
+name: gitleakguard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gitleakguard/**"
+      - ".github/workflows/gitleakguard.yml"
+  pull_request:
+    paths:
+      - "gitleakguard/**"
+      - ".github/workflows/gitleakguard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitleakguard-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gitleakguard
+    shell: bash
+
+jobs:
+  lint:
+    name: Lint (gofmt, vet, golangci-lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gitleakguard/go.mod
+          cache-dependency-path: gitleakguard/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          working-directory: gitleakguard
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gitleakguard/go.mod
+          cache-dependency-path: gitleakguard/go.sum
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Fuzz the masking function (short)
+        if: matrix.os == 'ubuntu-latest'
+        run: go test ./internal/mask -run '^$' -fuzz FuzzSecret -fuzztime 20s

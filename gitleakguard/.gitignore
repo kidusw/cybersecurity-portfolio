@@ -1,0 +1,14 @@
+# Build output
+/bin/
+/dist/
+*.exe
+
+# Test and coverage output
+*.test
+*.out
+coverage.*
+/internal/mask/testdata/fuzz/
+
+# Scan output (can name files that hold secrets, and where)
+/reports/
+*.sarif

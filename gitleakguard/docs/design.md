@@ -1,0 +1,104 @@
+# GitLeakGuard design
+
+## Goals
+
+1. Find credentials that were committed or are about to be: in a working tree, in staged changes, and in every commit of a repository's history.
+2. Never spread the secrets it finds. A scanner's output goes to CI logs, SARIF uploads, chat and tickets; if it printed what it found, it would be one more leak.
+3. Be quiet when there is nothing to fix. A scanner that cries wolf gets disabled, so false-positive filtering is a first-class stage with its own tests and numbers, not an afterthought.
+4. Fit CI: exit codes, SARIF for GitHub code scanning, a ready-made Action, stable fingerprints so a fixed or accepted finding stays closed.
+
+## Decision: the git CLI for history, not go-git
+
+History scanning needs, for every commit reachable from the chosen refs, the lines it added and where (file, line number), plus commit metadata. The two ways to get that from Go:
+
+| | git CLI (`git log -p`) | go-git (pure Go library) |
+|---|---|---|
+| Speed | Git's own C diff machinery, streamed: one process, output read as it is produced | Diffs computed in Go object by object; markedly slower and more memory-hungry on large histories (this is why gitleaks moved from go-git to `git log -p`) |
+| Compatibility | Whatever the user's git understands: every pack format, partial and shallow clones, worktrees, SHA-256 repositories, `safe.directory` rules | Lags behind git; gaps in partial clones, newer extensions and SHA-256 support mean some real repositories cannot be read |
+| Dependencies | Needs a `git` binary (present wherever there is a repository to scan, and in every CI runner) | None outside Go; a large dependency tree |
+| Risk | git runs with the repository's config, which can name programs to execute (see below) | Never executes anything |
+| Testability | Tests build real repositories with the same git | Same |
+
+**Choice: the git CLI.** Speed and the guarantee of reading any repository the user's own git can read matter more for a history scanner than avoiding one binary that is already installed wherever repositories exist. The risk column is handled by running git defensively:
+
+- Every call (`internal/gitcmd`) passes `-c core.fsmonitor=false -c core.hooksPath=<null device> -c diff.external= -c core.pager=cat -c log.showSignature=false -c protocol.allow=never`, plus `--no-ext-diff --no-textconv` on `log`/`diff`, so repository config cannot make git run a program or fetch anything. GitLeakGuard runs no command that would trigger hooks. A test plants each of these (fsmonitor, hooks, an external diff, a textconv and diff-driver command through `.gitattributes`, a pager), first shows that plain `git diff` runs the planted program, then runs GitLeakGuard's git commands and checks that nothing ran.
+- Commands are executed directly (`exec.Command`, never a shell); user-supplied values (branch names, `--since`) are passed after `--end-of-options` or validated, so a value starting with `-` cannot become an option.
+- Output is parsed in a fixed format (`--format` with NUL separators, `-z`, `--no-color`, `core.quotePath=false`) so commit messages or file names cannot break the parser.
+- The environment is the caller's minus every `GIT_*` variable (`GIT_DIR`, `GIT_EXTERNAL_DIFF`, `GIT_CONFIG_*` and others change what git reads or runs), plus `LC_ALL=C`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0` (never wait for a password), `GIT_OPTIONAL_LOCKS=0` (do not write the index while reading) and `GIT_NO_REPLACE_OBJECTS=1`.
+
+The working-tree scan does not need git at all (below), so `scan PATH` works on any directory, inside a repository or not.
+
+## Sources
+
+**Directory walk (`internal/source/files.go`).** `filepath.WalkDir` over the tree with these rules, in order:
+
+1. `.git` directories are never entered.
+2. Excludes from `--exclude` and the config file (glob patterns, `**` supported).
+3. `.gitignore` files, applied with git's semantics. Inside a git work tree, the authoritative answer comes from git itself: `git ls-files -z --cached --others --exclude-standard` lists exactly the files git would consider, honouring nested `.gitignore`s, `.git/info/exclude` and the user's global excludes. Tracked files are scanned even when a `.gitignore` pattern matches them, because they are in the repository. Outside a repository, GitLeakGuard's own matcher applies `.gitignore` files it finds (nested files, negation, directory-only patterns, anchoring). A test builds a tree with nested `.gitignore` files, negation, anchoring and directory-only patterns and requires the matcher's file list to equal `git ls-files --others --exclude-standard` on the same tree (the same rules `git check-ignore` applies). `--no-git-ignore` scans everything.
+4. Symlinks are not followed (a link can point outside the tree, or at itself), and neither are devices, pipes or submodule directories.
+5. Files over `--max-file-size` (default 1 MiB) are skipped and counted: minified bundles and data dumps are slow to scan and rarely hold hand-written secrets.
+6. Binary files are skipped: a NUL byte in the first 8 KiB, as git decides. UTF-16 files with a BOM are decoded rather than skipped, because Windows tools write config files that way. Invalid UTF-8 (Latin-1 and other legacy encodings) is kept with the bad bytes replaced, so the ASCII parts, where credentials are, can still match.
+
+Skipped files are counted by reason in the report's stats, so "0 findings" can be told apart from "0 files read".
+
+**History (`internal/source/history.go`).** One streamed `git log -p -U0 --format=<NUL-separated fields> --reverse <refs>`: oldest first, zero lines of context, only added lines (`+`) are scanned, because a removed line was already scanned in the commit that added it. Line numbers come from the hunk headers. Merge commits are diffed against their first parent (`--first-parent` is an option). Binary diffs are skipped by git itself (`Binary files differ`).
+
+## Detection
+
+A rule is: ID (`aws-access-key-id`), description, severity, Go regex, which capture group is the secret, keywords, an optional minimum entropy, and tags.
+
+- **Keyword prefilter.** Each rule lists cheap literal keywords (`AKIA`, `ghp_`, `xox`, `-----BEGIN`, `password`). A fragment is run through a rule's regex only if it contains one of its keywords, matched case-insensitively with a single Aho-Corasick-style pass, or plain `strings.Contains` until profiling says otherwise. Most text contains none, so most regexes never run.
+- **Go's regexp is RE2:** matching is linear in the input, so a user's custom rule cannot cause catastrophic backtracking (ReDoS) on a crafted file. This is a reason Go suits the tool, and custom rules are compiled with the same engine.
+- **Secret group.** The regex matches context (`password\s*=\s*"(...)"`), and only the capture group is the secret: entropy is measured on it, it is masked, and its position gives the column.
+
+## False-positive filtering
+
+Each filter is a separate function with its own table of cases, and every suppressed candidate records which filter dropped it (`--report-allowed` shows them), so the numbers can be checked:
+
+- **Entropy.** Shannon entropy of the secret in bits per character, H = −Σ pᵢ log₂ pᵢ. Generic rules (`password = ...`, `api_key: ...`) require a minimum (about 3.0 for mixed-case alphanumerics, tuned on the corpus); format rules with a fixed prefix and checksum (GitHub, Slack) do not need one.
+- **Placeholders.** `xxxx`, `****`, `changeme`, `example`, `dummy`, `your-api-key`, `<...>`, `${VAR}`, `{{ var }}`, `%(var)s`, one character repeated, sequential runs (`abcdef`, `123456`). AWS's published example keys are placeholders.
+- **Keyword context.** Generic rules only fire when the name around the value says it is a secret (`password`, `secret`, `token`, `api_key`), not on any long string.
+- **Inline allow.** A line containing `gitleakguard:allow` (in any comment syntax) is not reported. The finding is still counted as allowed, so a scan can show how many were waved through.
+- **Allowlists** from the config file: by path glob, by regex on the secret, by rule ID, by fingerprint.
+
+## Masking
+
+`internal/mask` is the only place a full secret exists after matching. `mask.Secret(s)` keeps the first 4 characters and appends `****`; for short values it keeps fewer, never more than a quarter of the value (a 12-character password shows 3), and values under 8 characters show none. The `Finding` model holds only the masked form, so a reporter cannot print what it never receives. Tests apply every built-in rule to its corpus examples and check that no output format contains the generated secret.
+
+## Fingerprints and de-duplication
+
+- **Fingerprint** (stable ID for allowlists and SARIF `partialFingerprints`). For format rules (AWS, GitHub, Slack, private keys) it is `rule ID : path : first 16 hex characters of SHA-256(secret)`: it survives line moves and identifies the same secret across runs, and confirming a guess against it is infeasible because these secrets are long random strings. For generic rules the value may be a weak, human-chosen password, whose hash anyone could confirm by guessing (a public salt or truncation does not change that), so the fingerprint uses `rule ID : path : line number` instead. It is less stable, but a published report never helps confirm a password.
+- **De-duplication across commits:** a secret that stays in a file across 200 commits is one finding, reported at the commit that introduced it, with the count of commits it appears in. Keyed on (rule, path, secret hash) in memory only.
+
+## Output and exit codes
+
+- **Text** (default): one block per finding, most severe first: rule, masked secret, `path:line`, and for history findings the commit, author and date.
+- **JSON:** the `Report` model with `schema_version`.
+- **SARIF 2.1.0:** `tool.driver.rules` from the rules that ran, one `result` per finding with `ruleId`, `level` (error for critical/high, warning for medium, note for low), a physical location (repository-relative URI, region with line and columns), the masked secret in the message, and `partialFingerprints`. Validated against the official schema in tests.
+
+| Code | Meaning |
+|---|---|
+| 0 | No findings (or all allowed) |
+| 1 | Findings |
+| 2 | Usage error: bad flags, invalid config, not a git repository for `--history` |
+| 3 | Scan error: unreadable path, git failed |
+
+## Test corpus
+
+The corpus is generated, not committed: `internal/corpus` builds credential-shaped values from parts at test time (`"AKIA" + randomUpper(16)` from a fixed seed), writes files into a temporary directory, and returns the expected findings. Committing literal fake tokens would make this repository trip GitHub push protection, other scanners, and GitLeakGuard itself when it runs on this repository in CI; and a value that merely looks fake could still be someone's real key. Generated values are random, so they match no real account, and provider formats with checksums (GitHub tokens end in a CRC32) are generated with invalid checksums where a scanner would otherwise treat them as live.
+
+Every positive has look-alikes that must not match, in the same files: the AWS documentation example key, placeholders, a SHA-1 commit hash next to the word `token`, UUIDs, base64 image data, `password = os.environ["PASSWORD"]`.
+
+## Windows
+
+Developed on Windows: paths are reported with forward slashes (as SARIF and git expect), CRLF line endings are handled when counting lines and columns, and the walker treats paths case-insensitively only where the filesystem does.
+
+## Dependencies
+
+| Module | Why |
+|---|---|
+| github.com/spf13/cobra | CLI (same as NetRecon) |
+| gopkg.in/yaml.v3 | Config file |
+| standard library | Everything else: regexp, filepath, os/exec, encoding/json |
+
+The SARIF schema used by tests is vendored under `testdata/`, with a JSON Schema validator as a test-only dependency (chosen at milestone 6).

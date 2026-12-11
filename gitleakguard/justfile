@@ -1,0 +1,51 @@
+# GitLeakGuard task runner. Install just with: winget install Casey.Just
+# Run `just` to list recipes.
+
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# Version from the nearest gitleakguard/vX.Y.Z tag, e.g. "v0.1.0" or "v0.1.0-3-gabc1234-dirty".
+version := replace(`git describe --tags --match "gitleakguard/v*" --always --dirty`, "gitleakguard/", "")
+
+# List available recipes
+default:
+    @just --list
+
+# Build the binary into bin/ (bin/gitleakguard.exe on Windows)
+build:
+    go build -trimpath -ldflags "-X main.version={{version}}" -o bin/ ./cmd/gitleakguard
+
+# Run unit and integration tests
+test:
+    go test ./...
+
+# Run tests with the race detector (needs cgo: gcc on Windows; CI always runs this)
+test-race:
+    go test -race ./...
+
+# Fuzz the masking function for 30 seconds
+fuzz:
+    go test ./internal/mask -run '^$' -fuzz FuzzSecret -fuzztime 30s
+
+# Format all Go files
+fmt:
+    gofmt -w .
+
+# Run go vet
+vet:
+    go vet ./...
+
+# Run golangci-lint (winget install GolangCI.golangci-lint)
+lint:
+    golangci-lint run ./...
+
+# Tidy go.mod and go.sum
+tidy:
+    go mod tidy
+
+# Everything CI checks except the race detector
+check: vet lint test
+
+# Remove build output
+clean:
+    go clean
+    {{ if os_family() == "windows" { "foreach ($d in 'bin','dist') { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }" } else { "rm -rf bin dist" } }}
