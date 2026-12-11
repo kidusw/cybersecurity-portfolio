@@ -87,7 +87,8 @@ func within(dir, rel string) (string, bool) {
 // ReadFile loads the .gitignore in the directory dir (relative to root), if
 // there is one.
 func ReadFile(root, dir string) (List, bool, error) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), ".gitignore"))
+	// G304: reading the .gitignore files of the tree being scanned is the job.
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), ".gitignore")) //nolint:gosec // see above
 	if errors.Is(err, fs.ErrNotExist) {
 		return List{}, false, nil
 	}

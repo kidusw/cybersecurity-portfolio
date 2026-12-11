@@ -14,10 +14,14 @@ func TestRankOrdersMostSevereFirst(t *testing.T) {
 }
 
 func TestParseSeverity(t *testing.T) {
-	for in, want := range map[string]Severity{"HIGH": High, " low ": Low, "Critical": Critical} {
-		got, err := ParseSeverity(in)
-		if err != nil || got != want {
-			t.Errorf("ParseSeverity(%q) = %q, %v", in, got, err)
+	tests := []struct {
+		in   string
+		want Severity
+	}{{"HIGH", High}, {" low ", Low}, {"Critical", Critical}}
+	for _, tt := range tests {
+		got, err := ParseSeverity(tt.in)
+		if err != nil || got != tt.want {
+			t.Errorf("ParseSeverity(%q) = %q, %v", tt.in, got, err)
 		}
 	}
 	if _, err := ParseSeverity("urgent"); err == nil {

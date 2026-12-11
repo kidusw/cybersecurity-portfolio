@@ -73,7 +73,9 @@ func Command(ctx context.Context, dir string, args ...string) (*exec.Cmd, error)
 	if err != nil {
 		return nil, ErrNoGit
 	}
-	cmd := exec.CommandContext(ctx, bin, Args(args...)...)
+	// G204: git is run directly, never through a shell, so arguments are not
+	// re-parsed; callers put user values after --end-of-options.
+	cmd := exec.CommandContext(ctx, bin, Args(args...)...) //nolint:gosec // see above
 	cmd.Dir = dir
 	cmd.Env = Env()
 	return cmd, nil

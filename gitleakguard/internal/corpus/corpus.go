@@ -22,7 +22,7 @@ import (
 // Rule IDs the corpus expects. They are the built-in rule IDs of milestone 2.
 const (
 	AWSAccessKeyID      = "aws-access-key-id"
-	AWSSecretAccessKey  = "aws-secret-access-key"
+	AWSSecretAccessKey  = "aws-secret-access-key" //nolint:gosec // G101: a rule ID, not a credential
 	GitHubPAT           = "github-pat"
 	GitHubFineGrained   = "github-fine-grained-pat"
 	GitLabPAT           = "gitlab-pat"
@@ -70,7 +70,9 @@ type Corpus struct {
 
 // Generate builds the corpus. The same seed always gives the same corpus.
 func Generate(seed uint64) Corpus {
-	g := &gen{r: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+	// G404: a seeded, reproducible generator is the point; these are test
+	// values, not keys anyone uses.
+	g := &gen{r: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))} //nolint:gosec // see above
 	c := Corpus{Files: map[string]string{}}
 	g.c = &c
 	g.dotenv()

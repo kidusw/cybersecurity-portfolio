@@ -2,6 +2,7 @@ package gitcmd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,7 +85,7 @@ func TestMissingGit(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Setenv("PATHEXT", ".EXE")
 	}
-	if _, err := Output(context.Background(), t.TempDir(), "version"); err != ErrNoGit {
+	if _, err := Output(context.Background(), t.TempDir(), "version"); !errors.Is(err, ErrNoGit) {
 		t.Errorf("error %v", err)
 	}
 	if _, ok := WorkTreeRoot(context.Background(), t.TempDir()); ok {
