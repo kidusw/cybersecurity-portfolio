@@ -1,4 +1,4 @@
-"""Run the whole pipeline on one capture: read, decode, extract, flows."""
+"""Run the whole pipeline on one capture: read, decode, extract, flows, DNS statistics."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from packetscope import flows, frame
+from packetscope import dns, flows, frame
 from packetscope.extract import Events
 from packetscope.reader import CaptureStats, ProgressCallback
 
@@ -18,6 +18,7 @@ class Analysis:
     packets: pd.DataFrame  # one row per packet (frame.COLUMNS) plus flow_id
     flows: pd.DataFrame  # one row per flow (flows.COLUMNS)
     events: Events
+    dns: dns.DnsStats
 
 
 def run(path: Path, progress: ProgressCallback | None = None) -> Analysis:
@@ -26,4 +27,6 @@ def run(path: Path, progress: ProgressCallback | None = None) -> Analysis:
     packets, stats = frame.build(path, progress, events)
     flow_table, flow_ids = flows.build(packets, events)
     packets["flow_id"] = flow_ids
-    return Analysis(stats=stats, packets=packets, flows=flow_table, events=events)
+    return Analysis(
+        stats=stats, packets=packets, flows=flow_table, events=events, dns=dns.analyze(events.dns)
+    )

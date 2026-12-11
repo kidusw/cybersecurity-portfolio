@@ -1,0 +1,44 @@
+# Top-level domains to point out when a capture queries them. One per line,
+# lower case, no dot; "#" starts a comment.
+#
+# A starting list, not a verdict: these are TLDs that abuse-tracking reports
+# (for example Spamhaus's and Interisle's) have repeatedly ranked high for
+# phishing and malware, or that are cheap or free to register. Plenty of
+# legitimate sites use them. Edit the list for your network; milestone 5
+# lets the rules file replace it.
+bar
+bond
+buzz
+cam
+cfd
+cf
+click
+country
+cyou
+date
+download
+ga
+gdn
+gq
+icu
+kim
+lol
+loan
+men
+ml
+mom
+monster
+mov
+quest
+racing
+rest
+review
+sbs
+stream
+support
+surf
+tk
+top
+work
+xyz
+zip

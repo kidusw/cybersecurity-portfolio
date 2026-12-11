@@ -2,7 +2,7 @@
 
 PCAP analyzer, written in Python. PacketScope reads a packet capture and answers two questions: who talked to whom, over which protocols, and what in this traffic looks suspicious, and why. Detections are rule-based, configurable in YAML, and every finding explains itself with the numbers behind it.
 
-> **Status: in development (v0.1.0: capture reading, protocols and flows; detections arrive in v0.2.0).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 4: DNS analysis; detection rules arrive in v0.2.0).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Usage so far
 
@@ -16,7 +16,8 @@ prints:
 - the protocol mix;
 - what the payloads showed: DNS queries and responses (with NXDOMAIN count), HTTP requests, TLS ClientHellos with server names, FTP commands;
 - TCP connections by state (established, closed, reset, rejected, unanswered, mid-stream);
-- the top talkers and the top flows by bytes (`--top N`, default 10), each flow with client, server, application, state and TLS server name or HTTP Host.
+- the top talkers and the top flows by bytes (`--top N`, default 10), each flow with client, server, application, state and TLS server name or HTTP Host;
+- DNS: per client, queries, peak queries in any minute and NXDOMAIN rate; per domain, distinct names, longest label and the entropy of long labels (how encoded data in DNS names shows up); TLDs on an editable rare-TLD list.
 
 Credentials seen in cleartext (HTTP Basic, FTP USER/PASS) are masked before they are stored, and text from the capture is escaped before it is printed. Empty, compressed or non-capture files get a clear error (exit code 3); a file cut off mid-packet is read up to the damage and the report says so.
 

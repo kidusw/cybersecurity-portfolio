@@ -8,6 +8,8 @@ documentation ranges (RFC 5737 / RFC 3849), so no real host appears.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import struct
 from datetime import UTC, datetime
 from typing import Any
@@ -235,3 +237,84 @@ def http_login(start: float = 0.0) -> list[Any]:
 def dns_over_tcp(start: float = 0.0) -> list[Any]:
     msg = bytes(DNS(id=7, rd=1, qd=DNSQR(qname="big.example.test", qtype="TXT")))
     return [tcp(CLIENT, 43000, RESOLVER, 53, "PA", start, len(msg).to_bytes(2, "big") + msg)]
+
+
+def dns_query(
+    client: str, name: str, t: float, qid: int, qtype: str = "A", sport: int = 53100
+) -> Any:
+    pkt = (
+        eth()
+        / IP(src=client, dst=RESOLVER)
+        / UDP(sport=sport, dport=53)
+        / DNS(id=qid, rd=1, qd=DNSQR(qname=name, qtype=qtype))
+    )
+    return at(pkt, t)
+
+
+def dns_answer(
+    client: str, name: str, t: float, qid: int, rcode: int = 0, qtype: str = "A", sport: int = 53100
+) -> Any:
+    answer = [DNSRR(rrname=name, type="A", rdata=WEB)] if rcode == 0 and qtype == "A" else []
+    pkt = (
+        eth(False)
+        / IP(src=RESOLVER, dst=client)
+        / UDP(sport=53, dport=sport)
+        / DNS(id=qid, qr=1, rd=1, ra=1, rcode=rcode, qd=DNSQR(qname=name, qtype=qtype), an=answer)
+    )
+    return at(pkt, t)
+
+
+def dns_lookups(
+    client: str,
+    names: list[str],
+    start: float = 0.0,
+    gap: float = 1.0,
+    rcode: int = 0,
+    qtype: str = "A",
+) -> list[Any]:
+    """A query and its answer for each name, `gap` seconds apart."""
+    pkts = []
+    for i, name in enumerate(names):
+        t = start + i * gap
+        qid = (hash_name(name) + i) & 0xFFFF
+        pkts.append(dns_query(client, name, t, qid, qtype))
+        pkts.append(dns_answer(client, name, t + 0.01, qid, rcode, qtype))
+    return pkts
+
+
+def hash_name(name: str) -> int:
+    """A stable small number from a name (Python's hash() is salted per process)."""
+    return int.from_bytes(hashlib.sha256(name.encode()).digest()[:2], "big")
+
+
+def tunnel_names(n: int, parent: str = "t.example-c2.test", label_len: int = 50) -> list[str]:
+    """Names that carry data the way DNS tunnels do: base32 chunks under one domain."""
+    names = []
+    for i in range(n):
+        chunk = base64.b32encode(hashlib.sha256(f"secret-{i}".encode()).digest()).decode()
+        names.append(f"{chunk[:label_len].lower().rstrip('=')}.{i}.{parent}")
+    return names
+
+
+def dga_names(n: int, tld: str = "xyz") -> list[str]:
+    """Generated names like a DGA's: random letters, each its own domain."""
+    names = []
+    for i in range(n):
+        digest = hashlib.sha256(f"dga-{i}".encode()).digest()
+        letters = "".join(chr(ord("a") + b % 26) for b in digest[:14])
+        names.append(f"{letters}.{tld}")
+    return names
+
+
+def browsing_names() -> list[str]:
+    return [
+        "www.example.test",
+        "static.example.test",
+        "mail.example.org",
+        "login.example.co.uk",
+        "cdn.example.net",
+        "api.example.com",
+        "www.example.org",
+        "d1a2b3c4d5e6f7g8h9.cloudfront.net",  # random-looking, but a hosting suffix
+        "10.2.0.192.in-addr.arpa",
+    ]

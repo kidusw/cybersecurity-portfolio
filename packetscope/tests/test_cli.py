@@ -118,3 +118,25 @@ def test_capture_text_is_not_rich_markup(tmp_path: Path) -> None:
     assert "[bold red]evil[/bold red]" in result.stdout  # shown literally, not styled
     assert "\x1b" not in result.stdout  # the ESC byte was escaped by extract.clean
     assert "\\x1b[2J" in result.stdout
+
+
+def test_analyze_shows_dns_tables(tmp_path: Path) -> None:
+    from scapy.utils import wrpcap
+
+    from tests import captures
+
+    pkts = [
+        *captures.dns_lookups(captures.CLIENT, captures.browsing_names()),
+        *captures.dns_lookups("192.0.2.77", captures.tunnel_names(30), start=1, qtype="TXT"),
+        *captures.dns_lookups("192.0.2.88", captures.dga_names(12), start=2, rcode=3),
+    ]
+    path = tmp_path / "x.pcap"
+    wrpcap(str(path), sorted(pkts, key=lambda p: float(p.time)))
+    result = runner.invoke(app, ["analyze", str(path)])
+    assert result.exit_code == 0, result.output
+    assert "DNS clients" in result.stdout
+    assert "12 of 12 (100%)" in result.stdout
+    assert "DNS domains" in result.stdout
+    assert "example-c2.test" in result.stdout
+    assert "in-addr.arpa (reverse lookups)" in result.stdout
+    assert "TLDs on the rare-TLD list: .xyz (12 queries, 12 names)" in result.stdout

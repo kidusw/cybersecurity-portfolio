@@ -48,7 +48,7 @@ Report (Pydantic) ──► terminal (Rich) / JSON / CSV / HTML
 | `frame.py` | Read + decode every packet into a DataFrame with pinned dtypes |
 | `flows.py` | Bidirectional flows and TCP connection state |
 | `summary.py` | Top talkers, conversations, protocol and port mix, time span |
-| `dns.py` | DNS statistics: rates, NXDOMAIN ratio, label length, entropy, subdomain counts, TLDs |
+| `dns.py` | DNS statistics: transactions, per-host rates and NXDOMAIN ratio, per-domain distinct names, label length and entropy, TLDs; bundled lists in `data/` |
 | `rules/` | `config.py` (YAML → Pydantic with defaults), `engine.py`, one module per rule |
 | `reporters/` | `terminal.py` (Rich), `json.py`, `csv.py`, `html.py` + `templates/` |
 | `models.py` | All Pydantic models |
@@ -104,14 +104,26 @@ A new SYN on the same 5-tuple after the previous connection closed or was reset 
 
 ## DNS analysis
 
-Computed per client host and per queried registered domain (the last two labels, or three for known public suffixes such as `co.uk`, from a small bundled list):
+`dns.py` turns DNS events into three tables (`DnsStats`): transactions, hosts and domains, plus TLD counts.
 
-- **Query rate:** queries per host per minute (sliding one-minute windows), peak and mean.
-- **NXDOMAIN rate:** responses with `rcode=3` divided by responses, per host, with a minimum count so three failed lookups are not "100%".
-- **Label length:** longest label in the query name (DNS allows 63 characters per label; tunneling tools pack data close to that).
-- **Shannon entropy** of the leftmost label in bits per character: H = −Σ pᵢ log₂ pᵢ over the label's character frequencies. Ordinary hostnames score low; base32/base64 or hex-encoded data scores high. Only labels of at least 16 characters are scored, because entropy is meaningless for short strings.
-- **Unique subdomains per parent domain:** tunneling and DGA traffic produce many distinct names under one domain.
-- **TLDs:** each queried TLD, checked against a configurable "rare TLD" list.
+**Transactions.** A lookup counts once: packets with the same client, server, query id and name within 5 s of the first one are one transaction (the query, its retransmissions and its answer). A query after the answer, or the same id and name later, is a new lookup, because resolvers and clients reuse ids. A response whose query was not captured still counts. Unsolicited answers (mDNS announcements) have no question and are skipped.
+
+**Names.** Each name is split into a **parent** (registered) domain, a **subdomain** part and a **TLD**, using a small bundled subset of the Public Suffix List (`data/public_suffixes.txt`): `a.b.example.co.uk` has parent `example.co.uk`. The subset also lists hosting platforms whose per-customer names look random (`cloudfront.net`, `azurewebsites.net`, `github.io`, ...), so `d1a2b3....cloudfront.net` is its own domain instead of making `cloudfront.net` look like a tunnel. The full list is not downloaded: analysis never touches the network. Reverse lookups (`in-addr.arpa`, `ip6.arpa`) are marked, because their names are addresses and look numerous and random by design.
+
+Per **client host**:
+
+- **Peak per minute:** the most queries inside any 60-second window, sliding, so a burst across a clock-minute boundary is not split in two. Also the mean over the host's active span.
+- **NXDOMAIN rate:** NXDOMAIN answers divided by answered lookups, reported only when the host has at least 10 answered lookups, so three failed lookups are not "100%". The count is always shown.
+- **Unique names, parents, longest label, highest entropy.**
+
+Per **parent domain**:
+
+- **Distinct names** below it: tunneling and some DGA families produce many under one domain.
+- **Longest label:** DNS allows 63 characters per label; tunneling tools pack data close to that.
+- **Shannon entropy** of the first label in bits per character, H = −Σ pᵢ log₂ pᵢ over its character frequencies: `www` scores 0, `abcd` 2, sixteen distinct characters 4, and base32 or base64 data a little over 4. Only labels of at least 16 characters that are part of the subdomain are scored, because entropy says little about short strings. The table shows the mean and maximum.
+- **Clients, NXDOMAIN count, most common query type** (TXT and NULL are favoured by tunnels).
+
+Per **TLD**: queries, distinct names and clients, flagged when the TLD is on the rare-TLD list (`data/rare_tlds.txt`, editable, and replaceable from the rules file in milestone 5). The list is a starting point of TLDs often ranked high in abuse reports or cheap to register, not a verdict.
 
 ## Detection rules
 

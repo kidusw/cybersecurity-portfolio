@@ -110,3 +110,43 @@ class Applications(BaseModel):
     tls_client_hellos: int
     tls_with_sni: int
     ftp_commands: int
+
+
+class DnsHost(BaseModel):
+    """DNS activity of one client."""
+
+    model_config = ConfigDict(frozen=True)
+
+    client: str
+    queries: int
+    peak_per_minute: int  # most queries in any 60-second window
+    answered: int
+    nxdomain: int
+    nxdomain_rate: float | None  # None when too few answers to mean anything
+    unique_names: int
+    max_label_len: int
+
+
+class DnsDomain(BaseModel):
+    """Names queried under one parent (registered) domain."""
+
+    model_config = ConfigDict(frozen=True)
+
+    parent: str
+    queries: int
+    unique_subdomains: int
+    clients: int
+    nxdomain: int
+    max_label_len: int
+    mean_entropy: float | None  # bits per character of long first labels
+    top_qtype: str | None
+    reverse: bool  # in-addr.arpa / ip6.arpa: names are addresses
+
+
+class TldUse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    tld: str
+    queries: int
+    names: int
+    clients: int

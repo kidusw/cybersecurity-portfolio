@@ -119,7 +119,7 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 - [x] DNS, HTTP, TLS SNI and FTP extraction
 - [x] Bidirectional flows with TCP state
 - [x] Summaries: top talkers, conversations, protocol mix
-- [ ] DNS analysis
+- [x] DNS analysis
 - [ ] Six detection rules, YAML-configurable, each with positive and negative test captures
 - [ ] Cleartext credentials masked everywhere
 - [ ] Terminal, JSON, CSV and HTML reports

@@ -4,9 +4,18 @@ from __future__ import annotations
 
 import pandas as pd
 
+from packetscope.dns import DnsStats
 from packetscope.extract import Events
 from packetscope.flows import STATES
-from packetscope.models import Applications, FlowSummary, ProtocolShare, Talker
+from packetscope.models import (
+    Applications,
+    DnsDomain,
+    DnsHost,
+    FlowSummary,
+    ProtocolShare,
+    Talker,
+    TldUse,
+)
 
 RCODE_NXDOMAIN = 3
 NO_IP = "non-ip"  # ARP, other ethertypes, and frames that did not decode as far as IP
@@ -122,3 +131,56 @@ def _optional_int(value: object) -> int | None:
 
 def _optional_str(value: object) -> str | None:
     return None if pd.isna(value) else str(value)
+
+
+def dns_hosts(stats: DnsStats, n: int = 10) -> list[DnsHost]:
+    """The n clients that sent the most DNS queries."""
+    return [
+        DnsHost(
+            client=str(row["client"]),
+            queries=int(row["queries"]),
+            peak_per_minute=int(row["peak_per_minute"]),
+            answered=int(row["answered"]),
+            nxdomain=int(row["nxdomain"]),
+            nxdomain_rate=_optional_float(row["nxdomain_rate"]),
+            unique_names=int(row["unique_names"]),
+            max_label_len=int(row["max_label_len"]),
+        )
+        for row in stats.hosts.head(n).to_dict("records")
+    ]
+
+
+def dns_domains(stats: DnsStats, n: int = 10) -> list[DnsDomain]:
+    """The n parent domains with the most distinct names below them."""
+    return [
+        DnsDomain(
+            parent=str(row["parent"]),
+            queries=int(row["queries"]),
+            unique_subdomains=int(row["unique_subdomains"]),
+            clients=int(row["clients"]),
+            nxdomain=int(row["nxdomain"]),
+            max_label_len=int(row["max_label_len"]),
+            mean_entropy=_optional_float(row["mean_entropy"]),
+            top_qtype=_optional_str(row["top_qtype"]),
+            reverse=bool(row["reverse"]),
+        )
+        for row in stats.domains.head(n).to_dict("records")
+    ]
+
+
+def rare_tlds(stats: DnsStats) -> list[TldUse]:
+    """Queried TLDs that are on the rare-TLD list, most queried first."""
+    rare = stats.tlds[stats.tlds["rare"]]
+    return [
+        TldUse(
+            tld=str(row["tld"]),
+            queries=int(row["queries"]),
+            names=int(row["names"]),
+            clients=int(row["clients"]),
+        )
+        for row in rare.to_dict("records")
+    ]
+
+
+def _optional_float(value: object) -> float | None:
+    return None if pd.isna(value) else float(value)  # type: ignore[arg-type]

@@ -15,7 +15,15 @@ from rich.table import Table
 from rich.text import Text
 
 from packetscope import __version__, analysis, summary
-from packetscope.models import Applications, FlowSummary, ProtocolShare, Talker
+from packetscope.models import (
+    Applications,
+    DnsDomain,
+    DnsHost,
+    FlowSummary,
+    ProtocolShare,
+    Talker,
+    TldUse,
+)
 from packetscope.reader import CaptureError, CaptureStats, ProgressCallback
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
@@ -79,6 +87,9 @@ def analyze(
     _print_states(console, summary.connection_states(result.flows))
     _print_talkers(console, summary.top_talkers(result.packets, top))
     _print_flows(console, summary.top_flows(result.flows, top))
+    _print_dns_hosts(console, summary.dns_hosts(result.dns, top))
+    _print_dns_domains(console, summary.dns_domains(result.dns, top))
+    _print_rare_tlds(console, summary.rare_tlds(result.dns))
 
 
 def _output_console() -> Console:
@@ -239,3 +250,62 @@ def _print_flows(console: Console, flows: list[FlowSummary]) -> None:
             _plain(f.name),
         )
     console.print(table)
+
+
+def _print_dns_hosts(console: Console, hosts: list[DnsHost]) -> None:
+    if not hosts:
+        return
+    table = Table(title="DNS clients (most queries first)", title_justify="left")
+    table.add_column("Client", overflow="fold")
+    table.add_column("Queries", justify="right")
+    table.add_column("Peak / min", justify="right")
+    table.add_column("NXDOMAIN", justify="right")
+    table.add_column("Unique names", justify="right")
+    table.add_column("Longest label", justify="right")
+    for h in hosts:
+        rate = f" ({h.nxdomain_rate:.0%})" if h.nxdomain_rate is not None else ""
+        table.add_row(
+            h.client,
+            f"{h.queries:,}",
+            f"{h.peak_per_minute:,}",
+            f"{h.nxdomain:,} of {h.answered:,}{rate}",
+            f"{h.unique_names:,}",
+            str(h.max_label_len),
+        )
+    console.print(table)
+
+
+def _print_dns_domains(console: Console, domains: list[DnsDomain]) -> None:
+    if not domains:
+        return
+    table = Table(title="DNS domains (most distinct names first)", title_justify="left")
+    table.add_column("Domain", overflow="fold", min_width=16)
+    table.add_column("Queries", justify="right")
+    table.add_column("Distinct names", justify="right")
+    table.add_column("Clients", justify="right")
+    table.add_column("NXDOMAIN", justify="right")
+    table.add_column("Longest label", justify="right")
+    table.add_column("Entropy", justify="right")  # bits/char of long first labels
+    table.add_column("Type")
+    for d in domains:
+        name = _plain(d.parent)
+        if d.reverse:
+            name.append(" (reverse lookups)", style="dim")
+        table.add_row(
+            name,
+            f"{d.queries:,}",
+            f"{d.unique_subdomains:,}",
+            f"{d.clients:,}",
+            f"{d.nxdomain:,}",
+            str(d.max_label_len),
+            f"{d.mean_entropy:.2f}" if d.mean_entropy is not None else "-",
+            _plain(d.top_qtype),
+        )
+    console.print(table)
+
+
+def _print_rare_tlds(console: Console, tlds: list[TldUse]) -> None:
+    if not tlds:
+        return
+    seen = ", ".join(f".{t.tld} ({t.queries:,} queries, {t.names:,} names)" for t in tlds)
+    console.print(Text(f"TLDs on the rare-TLD list: {seen}"))
