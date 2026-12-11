@@ -128,4 +128,12 @@ RULE = Rule(
     ),
     references=(attack("T1571"),),
     check=check,
+    evidence={
+        "kind": "`app-port-mismatch`, `not-tls-on-tls-port` or `port-not-allowed`",
+        "client, server, port": "the connection",
+        "app": "application seen in the payload (`http`, `tls`, `dns`, `ftp`), or null",
+        "connections": "flows counted",
+        "first_seen, last_seen": "first and last flow",
+    },
+    module_doc=__doc__,
 )

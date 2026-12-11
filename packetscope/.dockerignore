@@ -1,0 +1,11 @@
+.venv
+dist
+reports
+tests
+testdata
+docs
+**/__pycache__
+.*_cache
+*.pcap
+*.pcapng
+*.cap

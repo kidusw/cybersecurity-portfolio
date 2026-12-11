@@ -113,7 +113,7 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 
 ## v1.0 checklist
 
-- [ ] Typer CLI (`analyze`, `rules`, `--version`, `--fail-on`)
+- [x] Typer CLI (`analyze`, `rules`, `--version`, `--fail-on`)
 - [x] Streaming pcap/pcapng reader with error boundary and progress
 - [x] Packet metadata DataFrame
 - [x] DNS, HTTP, TLS SNI and FTP extraction
@@ -122,10 +122,10 @@ Each milestone ends with ruff, ruff format, strict mypy and pytest passing local
 - [x] DNS analysis
 - [x] Seven detection rules (DNS tunneling and DGA became two), YAML-configurable, each with positive and negative test captures
 - [x] Cleartext credentials masked everywhere
-- [ ] Terminal, JSON, CSV and HTML reports
-- [ ] NetRecon-scan demo capture detected
+- [x] Terminal, JSON, CSV and HTML reports
+- [ ] NetRecon-scan demo capture detected (on hold since 2026-12-11: it needs a tcpdump container image, and resumes after GitLeakGuard)
 - [x] GitHub Actions CI (Linux + Windows)
-- [ ] README, sample reports, HTML report screenshot
+- [x] README, sample reports, HTML report screenshot
 
 ## Portfolio deliverables
 

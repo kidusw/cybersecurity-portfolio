@@ -360,3 +360,15 @@ def test_helpers() -> None:
         "x",
     ]
     assert as_int("443") == 443
+
+
+def test_demo_capture_raises_one_finding_per_planted_problem() -> None:
+    findings = run(RULES_DATA.parent / "demo.pcap")
+    assert sorted(f.rule_id for f in findings) == [
+        "PS-BEACON",
+        "PS-CLEARTEXT-CREDS",
+        "PS-DNS-NXDOMAIN",
+        "PS-DNS-TUNNEL",
+        "PS-PORT-SCAN",
+        "PS-UNUSUAL-PORT",
+    ]

@@ -1,11 +1,8 @@
-"""Data models shared by extraction, analysis, rules and reporters.
-
-Skeleton for milestone 0; packet, flow, DNS and report models arrive with
-the milestones that produce them (docs/PLAN.md).
-"""
+"""Data models shared by summaries, rules and reporters."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -150,3 +147,59 @@ class TldUse(BaseModel):
     queries: int
     names: int
     clients: int
+
+
+class CaptureInfo(BaseModel):
+    """The capture file, as the report describes it.
+
+    Only the file name is kept, not its full path, because reports are shared
+    and a path can name a user or a case. The SHA-256 ties the report to the
+    exact file analyzed.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    file_name: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    format: str
+    size_bytes: int
+    link_types: tuple[str, ...]
+    packets: int
+    wire_bytes: int
+    malformed: int
+    malformed_reasons: dict[str, int]
+    first_seen: datetime | None
+    last_seen: datetime | None
+    duration_s: float
+    truncated: bool
+
+
+SCHEMA_VERSION = "1"
+
+
+class Report(BaseModel):
+    """Everything `analyze` found, as written to JSON and rendered to HTML.
+
+    `schema_version` changes when a field is removed or changes meaning;
+    added fields keep the version (docs/report-schema.md).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    schema_version: str = SCHEMA_VERSION
+    tool: str = "packetscope"
+    tool_version: str
+    generated_at: datetime
+    capture: CaptureInfo
+    finding_counts: dict[Severity, int]
+    findings: tuple[Finding, ...]
+    protocols: tuple[ProtocolShare, ...]
+    applications: Applications
+    connection_states: dict[str, int]
+    flows_total: int
+    top_talkers: tuple[Talker, ...]
+    top_flows: tuple[FlowSummary, ...]
+    dns_hosts: tuple[DnsHost, ...]
+    dns_domains: tuple[DnsDomain, ...]
+    rare_tlds: tuple[TldUse, ...]
+    rules: dict[str, dict[str, object]]  # the settings every rule ran with

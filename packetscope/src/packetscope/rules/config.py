@@ -103,10 +103,10 @@ class UnusualPortConfig(RuleConfig):
 
 class CleartextCredsConfig(RuleConfig):
     severity: Severity = Severity.HIGH
-    http_basic: bool = True
+    http_basic: bool = Field(True, description="HTTP Authorization: Basic")
     http_other_auth: bool = Field(True, description="Bearer and other Authorization schemes")
     http_secret_fields: bool = Field(True, description="password-like query or form fields")
-    ftp: bool = True
+    ftp: bool = Field(True, description="FTP USER and PASS (anonymous FTP is never reported)")
 
 
 class RulesConfig(BaseModel):

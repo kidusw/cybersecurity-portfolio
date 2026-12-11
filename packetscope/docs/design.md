@@ -190,7 +190,8 @@ rare_tlds: [zip, mov, xyz]   # replaces the bundled list
 - **Terminal:** Rich tables for capture overview, top talkers, protocols, top flows, DNS highlights and findings (most severe first), each finding with its explanation line.
 - **JSON:** the Pydantic `Report` with `schema_version`, documented in `docs/report-schema.md` and pinned by a golden test.
 - **CSV:** `flows.csv` and `findings.csv`. Cells that start with `=`, `+`, `-`, `@`, tab or carriage return get a leading `'` (CSV formula injection, OWASP).
-- **HTML:** single file, Jinja2 autoescape, no JavaScript, CSP `default-src 'none'; style-src 'unsafe-inline'`. Hostnames, URLs and user agents from the capture are shown as text, never as links.
+- **HTML:** single file rendered from the same `Report`, Jinja2 autoescape and `StrictUndefined`, no JavaScript, CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'`. Hostnames, URLs and user agents from the capture are shown as text, never as links; only ATT&CK and CWE references are links, and the template checks their prefixes.
+- Every report identifies the capture by file name and SHA-256, not its full path, and records the settings each rule ran with.
 
 ## Error handling and exit codes
 

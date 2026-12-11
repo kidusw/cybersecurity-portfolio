@@ -215,3 +215,14 @@ def test_progress_reaches_the_file_size() -> None:
     assert len(calls) == stats.packets
     assert [done for done, _ in calls] == sorted(done for done, _ in calls)
     assert calls[-1] == (stats.size_bytes, stats.size_bytes)
+
+
+def test_truncation_is_seen_every_time_in_one_process() -> None:
+    # Scapy rate-limits a repeated warning (3rd within 5 s dropped, 2nd prefixed
+    # "more "); PacketScope must flag every truncated read, not just the first two.
+    from scapy.config import conf
+
+    before = conf.warning_threshold
+    for _ in range(4):
+        assert scan(TESTDATA / "truncated.pcap").truncated
+    assert conf.warning_threshold == before

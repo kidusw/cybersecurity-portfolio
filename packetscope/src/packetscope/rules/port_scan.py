@@ -147,4 +147,14 @@ RULE = Rule(
     ),
     references=(attack("T1046"),),
     check=check,
+    evidence={
+        "kind": "`vertical` (many ports, one host) or `horizontal` (one port, many hosts)",
+        "source": "the scanning address",
+        "target, ports, port_list": "vertical: the host, how many ports, up to 100 of them",
+        "port, hosts, host_list": "horizontal: the port, how many hosts, up to 100 of them",
+        "peak_in_window": "most distinct ports (or hosts) inside one window",
+        "outcomes": "probes per outcome: `open`, `rejected` (refused), `unanswered`",
+        "first_seen, last_seen": "first and last probe",
+    },
+    module_doc=__doc__,
 )

@@ -2,7 +2,9 @@
 
 PCAP analyzer, written in Python. PacketScope reads a packet capture and answers two questions: who talked to whom, over which protocols, and what in this traffic looks suspicious, and why. Detections are rule-based, configurable in YAML, and every finding explains itself with the numbers behind it.
 
-> **Status: in development (v0.2.0: summaries and detection rules; JSON, CSV and HTML reports arrive in v1.0.0).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+![HTML report for the demo capture: six findings, each with its explanation and ATT&CK or CWE reference](docs/images/html-report.png)
+
+PacketScope only reads capture files: it sends no traffic and needs no capture driver or admin rights. Docs: [detections](docs/detections.md) (every rule, its settings and evidence), [design](docs/design.md), [report schema](docs/report-schema.md), [threat model](docs/threat-model.md), [plan](docs/PLAN.md).
 
 ## Usage
 
@@ -47,6 +49,38 @@ Credentials seen in cleartext (HTTP Basic, FTP USER/PASS) are masked before they
 
 Headers and TLS ClientHellos are decoded by PacketScope's own bounds-checked parsers (checked against Scapy and fuzzed); DNS by Scapy. Speed is 7,000 to 35,000 packets per second depending on how much of the capture is DNS ([details](docs/PLAN.md#limits-documented-not-hidden)).
 
+## Reports
+
+```powershell
+uv run packetscope analyze capture.pcap --html reports/report.html --json reports/report.json --csv reports/csv
+uv run packetscope analyze capture.pcap --json -      # JSON on stdout, nothing else
+```
+
+- **Terminal:** the tables above and the findings, most severe first.
+- **JSON:** everything in one object with a `schema_version` ([schema](docs/report-schema.md)), pinned by a golden-file test.
+- **CSV:** `flows.csv` (every flow) and `findings.csv`. Cells that a spreadsheet would run as a formula (`=`, `+`, `-`, `@`) are prefixed with `'`, because host names in a capture are chosen by whoever sent the packets.
+- **HTML:** one self-contained file with no JavaScript and a Content-Security-Policy that allows no scripts; capture text is escaped and never made into a link.
+
+Reports name the capture by file name and SHA-256, not its full path. The [examples](examples/) folder has all three made from [testdata/demo.pcap](testdata/demo.pcap): normal office traffic with a port scan, a beacon, a DNS tunnel, DGA lookups, an FTP login and TLS on port 4444 mixed in. It raises exactly those six findings and nothing for the normal traffic.
+
+Exit codes: 0 analysis finished, 1 `--fail-on` threshold met (reports are still written), 2 usage error (bad flag, invalid rules file, unwritable output), 3 not a capture PacketScope can read.
+
+## Docker
+
+```powershell
+docker build -t packetscope .
+docker run --rm --network none -v "${PWD}:/data:ro" packetscope analyze /data/capture.pcap
+```
+
+The image runs as an unprivileged user and needs no network access or capabilities.
+
+## Limits
+
+- Speed: 7,000 to 35,000 packets per second depending on how much of the capture is DNS ([details](docs/PLAN.md#limits-documented-not-hidden)); about 60 MB of memory per million packets.
+- No TCP reassembly: an HTTP request or TLS ClientHello split across segments is missed.
+- Encrypted traffic is judged by its metadata only (server name, timing, sizes).
+- Detections are heuristics: an attacker who knows the thresholds can stay under them. Each finding shows its numbers so an analyst can judge it.
+
 ## Development
 
 Needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`). uv creates `.venv` with Python 3.12 and installs the locked dependencies; nothing is installed globally. Reading captures needs no Npcap or admin rights.
@@ -58,7 +92,7 @@ uv run packetscope --version
 uv run pytest
 ```
 
-With [just](https://github.com/casey/just): `just check` runs everything CI runs (ruff, ruff format, mypy, pytest).
+With [just](https://github.com/casey/just): `just check` runs everything CI runs (ruff, ruff format, mypy, pytest); `just testdata`, `just examples` and `just detections` regenerate the test captures, the example reports and docs/detections.md. Tests fail if the committed captures, the golden JSON or docs/detections.md are stale.
 
 ## License
 

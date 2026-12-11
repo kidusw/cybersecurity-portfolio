@@ -25,6 +25,7 @@ from typing import Any
 # only reads files, which needs neither, so that warning is noise here.
 logging.getLogger("scapy.loading").setLevel(logging.ERROR)
 
+from scapy.config import conf  # noqa: E402
 from scapy.utils import RawPcapReader  # noqa: E402
 
 from packetscope.decode import LINK_NAMES  # noqa: E402
@@ -142,6 +143,11 @@ def read(
     handler = _ScapyLog()
     log.addHandler(handler)
     propagate, log.propagate = log.propagate, False  # keep Scapy's warnings off the terminal
+    # Scapy rate-limits repeated warnings (conf.warning_threshold, 5 s): the third
+    # "packet has been truncated" within 5 s is dropped and the second is prefixed
+    # "more ". Reading several truncated captures in one process would then lose
+    # the truncation flag, so the limit is off while PacketScope reads.
+    threshold, conf.warning_threshold = conf.warning_threshold, 0
     link_codes: set[int] = set()
     span: list[int] = []  # earliest and latest timestamp, in ns
     try:
@@ -164,6 +170,7 @@ def read(
     finally:
         log.removeHandler(handler)
         log.propagate = propagate
+        conf.warning_threshold = threshold
         stats.link_types = sorted({link_name(c) for c in link_codes})
         if span:
             stats.first_ts, stats.last_ts = to_datetime(span[0]), to_datetime(span[1])
@@ -171,7 +178,7 @@ def read(
         # Only the file readers' own messages count: Scapy's DNS layer logs through
         # the same logger while packets are decoded ("... too short" and the like).
         stats.truncated = any(
-            m.startswith(_READER_PREFIXES) and hint in m.lower()
+            m.removeprefix("more ").startswith(_READER_PREFIXES) and hint in m.lower()
             for m in handler.messages
             for hint in _TRUNCATION_HINTS
         )

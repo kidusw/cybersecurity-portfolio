@@ -115,4 +115,13 @@ RULE = Rule(
     ),
     references=(cwe(319),),
     check=check,
+    evidence={
+        "kind": "`http-basic`, `http-auth`, `http-field` or `ftp-login`",
+        "client, server, port": "who sent them to where",
+        "hosts": "HTTP Host headers seen",
+        "count": "how many times",
+        "masked": "what was sent, masked (`Basic ad***:****`, `USER ad*** / PASS ****`)",
+        "first_seen, last_seen": "first and last time",
+    },
+    module_doc=__doc__,
 )

@@ -15,7 +15,7 @@ from rich.progress import BarColumn, DownloadColumn, Progress, TimeRemainingColu
 from rich.table import Table
 from rich.text import Text
 
-from packetscope import __version__, analysis, summary
+from packetscope import __version__, analysis, report, summary
 from packetscope.models import (
     Applications,
     DnsDomain,
@@ -28,7 +28,9 @@ from packetscope.models import (
     TldUse,
 )
 from packetscope.reader import CaptureError, CaptureStats, ProgressCallback
+from packetscope.reporters import csv_report, html, json_report, write_text
 from packetscope.rules import config as rules_config
+from packetscope.rules import docs as rules_docs
 from packetscope.rules import engine
 
 # Exit codes (docs/design.md, "Error handling and exit codes").
@@ -88,6 +90,19 @@ def analyze(
             case_sensitive=False,
         ),
     ] = None,
+    json_out: Annotated[
+        str | None,
+        typer.Option(
+            "--json", metavar="FILE", help="Write the JSON report here ('-' for stdout only)."
+        ),
+    ] = None,
+    html_out: Annotated[
+        Path | None, typer.Option("--html", metavar="FILE", help="Write the HTML report here.")
+    ] = None,
+    csv_out: Annotated[
+        Path | None,
+        typer.Option("--csv", metavar="DIR", help="Write flows.csv and findings.csv here."),
+    ] = None,
 ) -> None:
     """Read a capture, summarize it and report suspicious patterns. Never sends traffic."""
     if not capture.is_file():
@@ -103,6 +118,30 @@ def analyze(
     except CaptureError as err:
         _fail(str(err), EXIT_UNREADABLE)
     findings = engine.run(result, config)
+    full = report.build(result, capture, findings, config, top)
+    written: list[Path] = []
+    try:
+        if json_out is not None and json_out != "-":
+            written.append(Path(json_out))
+            write_text(json_report.render(full), written[-1])
+        if html_out is not None:
+            written.append(html_out)
+            write_text(html.render(full), html_out)
+        if csv_out is not None:
+            written += csv_report.write(full, result.flows, csv_out)
+    except OSError as err:
+        _fail(f"cannot write report: {err.strerror or err}", EXIT_USAGE)
+    if json_out == "-":
+        sys.stdout.write(json_report.render(full))
+    else:
+        _print_terminal(result, findings, top)
+    for path in written:
+        Console(stderr=True).print(f"Wrote {path}", highlight=False, soft_wrap=True)
+    if fail_on is not None and engine.at_or_above(findings, fail_on):
+        raise typer.Exit(EXIT_FINDINGS)
+
+
+def _print_terminal(result: analysis.Analysis, findings: list[Finding], top: int) -> None:
     console = _output_console()
     _print_overview(console, result.stats)
     _print_protocols(console, summary.protocol_mix(result.packets))
@@ -114,8 +153,6 @@ def analyze(
     _print_dns_domains(console, summary.dns_domains(result.dns, top))
     _print_rare_tlds(console, summary.rare_tlds(result.dns))
     _print_findings(console, findings)
-    if fail_on is not None and engine.at_or_above(findings, fail_on):
-        raise typer.Exit(EXIT_FINDINGS)
 
 
 @app.command("rules")
@@ -126,6 +163,9 @@ def list_rules(
     as_yaml: Annotated[
         bool, typer.Option("--yaml", help="Print the settings as a rules file to edit.")
     ] = False,
+    as_markdown: Annotated[
+        bool, typer.Option("--markdown", help="Print the rules reference (docs/detections.md).")
+    ] = False,
 ) -> None:
     """List the detection rules and their settings."""
     try:
@@ -134,6 +174,9 @@ def list_rules(
         _fail(str(err), EXIT_USAGE)
     if as_yaml:
         sys.stdout.write(rules_config.to_yaml(config))
+        return
+    if as_markdown:
+        sys.stdout.write(rules_docs.render(config))
         return
     console = _output_console()
     table = Table(title="Detection rules", title_justify="left")

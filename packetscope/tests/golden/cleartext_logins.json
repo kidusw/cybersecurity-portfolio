@@ -1,0 +1,348 @@
+{
+  "schema_version": "1",
+  "tool": "packetscope",
+  "tool_version": "X",
+  "generated_at": "2026-02-01T12:00:00Z",
+  "capture": {
+    "file_name": "cleartext_logins.pcap",
+    "sha256": "4ef270372ed7197cba72ce590dbd7be4beb43d2e0916d10790d7115819f3270c",
+    "format": "pcap",
+    "size_bytes": 1174,
+    "link_types": [
+      "ethernet"
+    ],
+    "packets": 11,
+    "wire_bytes": 974,
+    "malformed": 0,
+    "malformed_reasons": {},
+    "first_seen": "2026-01-15T10:00:00Z",
+    "last_seen": "2026-01-15T10:00:02Z",
+    "duration_s": 2.0,
+    "truncated": false
+  },
+  "finding_counts": {
+    "critical": 0,
+    "high": 4,
+    "medium": 0,
+    "low": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "rule_id": "PS-CLEARTEXT-CREDS",
+      "title": "Credentials sent in cleartext",
+      "severity": "high",
+      "explanation": "192.0.2.10 sent HTTP Basic credentials to 198.51.100.20:8081 (intranet.example.test) without encryption, once: Basic ad***:****. Anyone who can see this traffic can read them; the values are masked in this report.",
+      "evidence": {
+        "kind": "http-basic",
+        "client": "192.0.2.10",
+        "server": "198.51.100.20",
+        "port": 8081,
+        "hosts": [
+          "intranet.example.test"
+        ],
+        "count": 1,
+        "masked": [
+          "Basic ad***:****"
+        ],
+        "first_seen": "2026-01-15T10:00:01.000+00:00",
+        "last_seen": "2026-01-15T10:00:01.000+00:00"
+      },
+      "references": [
+        {
+          "framework": "CWE",
+          "id": "CWE-319",
+          "url": "https://cwe.mitre.org/data/definitions/319.html"
+        }
+      ]
+    },
+    {
+      "rule_id": "PS-CLEARTEXT-CREDS",
+      "title": "Credentials sent in cleartext",
+      "severity": "high",
+      "explanation": "192.0.2.10 sent an FTP username and password to 198.51.100.20:21 without encryption, once: USER ad*** / PASS ****. Anyone who can see this traffic can read them; the values are masked in this report.",
+      "evidence": {
+        "kind": "ftp-login",
+        "client": "192.0.2.10",
+        "server": "198.51.100.20",
+        "port": 21,
+        "hosts": [],
+        "count": 1,
+        "masked": [
+          "USER ad*** / PASS ****"
+        ],
+        "first_seen": "2026-01-15T10:00:00.060+00:00",
+        "last_seen": "2026-01-15T10:00:00.060+00:00"
+      },
+      "references": [
+        {
+          "framework": "CWE",
+          "id": "CWE-319",
+          "url": "https://cwe.mitre.org/data/definitions/319.html"
+        }
+      ]
+    },
+    {
+      "rule_id": "PS-CLEARTEXT-CREDS",
+      "title": "Credentials sent in cleartext",
+      "severity": "high",
+      "explanation": "192.0.2.10 sent password-like form or query fields to 198.51.100.20:80 (intranet.example.test) without encryption, once: POST /login: password. Anyone who can see this traffic can read them; the values are masked in this report.",
+      "evidence": {
+        "kind": "http-field",
+        "client": "192.0.2.10",
+        "server": "198.51.100.20",
+        "port": 80,
+        "hosts": [
+          "intranet.example.test"
+        ],
+        "count": 1,
+        "masked": [
+          "POST /login: password"
+        ],
+        "first_seen": "2026-01-15T10:00:02.000+00:00",
+        "last_seen": "2026-01-15T10:00:02.000+00:00"
+      },
+      "references": [
+        {
+          "framework": "CWE",
+          "id": "CWE-319",
+          "url": "https://cwe.mitre.org/data/definitions/319.html"
+        }
+      ]
+    },
+    {
+      "rule_id": "PS-CLEARTEXT-CREDS",
+      "title": "Credentials sent in cleartext",
+      "severity": "high",
+      "explanation": "192.0.2.10 sent password-like form or query fields to 198.51.100.20:8081 (intranet.example.test) without encryption, once: GET /admin: token. Anyone who can see this traffic can read them; the values are masked in this report.",
+      "evidence": {
+        "kind": "http-field",
+        "client": "192.0.2.10",
+        "server": "198.51.100.20",
+        "port": 8081,
+        "hosts": [
+          "intranet.example.test"
+        ],
+        "count": 1,
+        "masked": [
+          "GET /admin: token"
+        ],
+        "first_seen": "2026-01-15T10:00:01.000+00:00",
+        "last_seen": "2026-01-15T10:00:01.000+00:00"
+      },
+      "references": [
+        {
+          "framework": "CWE",
+          "id": "CWE-319",
+          "url": "https://cwe.mitre.org/data/definitions/319.html"
+        }
+      ]
+    },
+    {
+      "rule_id": "PS-UNUSUAL-PORT",
+      "title": "Protocol on an unusual port",
+      "severity": "low",
+      "explanation": "192.0.2.10 sent HTTP to 198.51.100.20:8081 (intranet.example.test) in 1 connection; HTTP is expected on ports 80, 8000, 8008, 8080, 3128.",
+      "evidence": {
+        "kind": "app-port-mismatch",
+        "client": "192.0.2.10",
+        "server": "198.51.100.20",
+        "port": 8081,
+        "app": "http",
+        "connections": 1,
+        "first_seen": "2026-01-15T10:00:01.000+00:00",
+        "last_seen": "2026-01-15T10:00:01.000+00:00"
+      },
+      "references": [
+        {
+          "framework": "MITRE ATT&CK",
+          "id": "T1571",
+          "url": "https://attack.mitre.org/techniques/T1571/"
+        }
+      ]
+    }
+  ],
+  "protocols": [
+    {
+      "protocol": "tcp",
+      "packets": 11,
+      "bytes": 974,
+      "packet_share": 1.0,
+      "byte_share": 1.0
+    }
+  ],
+  "applications": {
+    "dns_queries": 0,
+    "dns_responses": 0,
+    "dns_nxdomain": 0,
+    "dns_undecodable": 0,
+    "http_requests": 2,
+    "tls_client_hellos": 0,
+    "tls_with_sni": 0,
+    "ftp_commands": 3
+  },
+  "connection_states": {
+    "established": 1,
+    "midstream": 2
+  },
+  "flows_total": 3,
+  "top_talkers": [
+    {
+      "address": "192.0.2.10",
+      "packets_sent": 7,
+      "packets_received": 4,
+      "bytes_sent": 705,
+      "bytes_received": 269,
+      "peers": 1
+    },
+    {
+      "address": "198.51.100.20",
+      "packets_sent": 4,
+      "packets_received": 7,
+      "bytes_sent": 269,
+      "bytes_received": 705,
+      "peers": 1
+    }
+  ],
+  "top_flows": [
+    {
+      "proto": "tcp",
+      "client": "192.0.2.10",
+      "client_port": 41000,
+      "server": "198.51.100.20",
+      "server_port": 21,
+      "app": "ftp",
+      "service": "ftp",
+      "state": "established",
+      "name": null,
+      "packets": 9,
+      "bytes": 582,
+      "duration_s": 0.08
+    },
+    {
+      "proto": "tcp",
+      "client": "192.0.2.10",
+      "client_port": 42001,
+      "server": "198.51.100.20",
+      "server_port": 80,
+      "app": "http",
+      "service": "http",
+      "state": "midstream",
+      "name": "intranet.example.test",
+      "packets": 1,
+      "bytes": 218,
+      "duration_s": 0.0
+    },
+    {
+      "proto": "tcp",
+      "client": "192.0.2.10",
+      "client_port": 42000,
+      "server": "198.51.100.20",
+      "server_port": 8081,
+      "app": "http",
+      "service": null,
+      "state": "midstream",
+      "name": "intranet.example.test",
+      "packets": 1,
+      "bytes": 174,
+      "duration_s": 0.0
+    }
+  ],
+  "dns_hosts": [],
+  "dns_domains": [],
+  "rare_tlds": [],
+  "rules": {
+    "PS-PORT-SCAN": {
+      "enabled": true,
+      "severity": "medium",
+      "window_s": 60.0,
+      "min_ports": 20,
+      "min_hosts": 20
+    },
+    "PS-DNS-BURST": {
+      "enabled": true,
+      "severity": "low",
+      "min_per_minute": 100
+    },
+    "PS-DNS-TUNNEL": {
+      "enabled": true,
+      "severity": "high",
+      "min_names": 20,
+      "min_entropy": 4.0,
+      "min_label_len": 40,
+      "min_long_label_entropy": 3.5,
+      "allow_domains": []
+    },
+    "PS-DNS-NXDOMAIN": {
+      "enabled": true,
+      "severity": "medium",
+      "min_rate": 0.5,
+      "min_answered": 20
+    },
+    "PS-BEACON": {
+      "enabled": true,
+      "severity": "medium",
+      "min_connections": 8,
+      "min_span_s": 300.0,
+      "min_interval_s": 5.0,
+      "max_jitter": 0.15,
+      "allow_ports": [
+        53,
+        123,
+        137,
+        138,
+        1900,
+        5353,
+        5355
+      ],
+      "allow_hosts": []
+    },
+    "PS-UNUSUAL-PORT": {
+      "enabled": true,
+      "severity": "low",
+      "expected_ports": {
+        "http": [
+          80,
+          8000,
+          8008,
+          8080,
+          3128
+        ],
+        "tls": [
+          443,
+          8443,
+          465,
+          563,
+          636,
+          853,
+          989,
+          990,
+          992,
+          993,
+          994,
+          995,
+          5061,
+          5223
+        ],
+        "dns": [
+          53,
+          5353,
+          5355
+        ],
+        "ftp": [
+          21
+        ]
+      },
+      "check_tls_ports": true,
+      "allowed_server_ports": []
+    },
+    "PS-CLEARTEXT-CREDS": {
+      "enabled": true,
+      "severity": "high",
+      "http_basic": true,
+      "http_other_auth": true,
+      "http_secret_fields": true,
+      "ftp": true
+    }
+  }
+}

@@ -136,4 +136,14 @@ RULE = Rule(
     ),
     references=(attack("T1071"), attack("T1573")),
     check=check,
+    evidence={
+        "client, server, port, proto": "who checked in with what",
+        "name": "TLS server name or HTTP Host, if seen",
+        "connections": "check-ins counted",
+        "mean_interval_s, stdev_interval_s": "mean and standard deviation of the gaps",
+        "jitter": "standard deviation / mean",
+        "bytes_sent": "bytes from the client in those flows",
+        "first_seen, last_seen": "first and last check-in",
+    },
+    module_doc=__doc__,
 )

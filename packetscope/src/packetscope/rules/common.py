@@ -37,6 +37,8 @@ class Rule:
     detects: str  # one sentence for `packetscope rules` and the docs
     references: tuple[Reference, ...]
     check: Callable[[Analysis, Any], list[Finding]]
+    evidence: dict[str, str]  # evidence key -> meaning, for docs/detections.md
+    module_doc: str | None = None  # how it works, for docs/detections.md
 
     def finding(
         self,

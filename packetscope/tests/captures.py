@@ -503,3 +503,24 @@ SCENARIOS: dict[str, tuple[Any, frozenset[str]]] = {
     "dns_burst": (dns_burst, frozenset({"PS-DNS-BURST"})),
     "dns_normal": (dns_normal, frozenset()),
 }
+
+
+def demo() -> list[Any]:
+    """A sample of an office network's morning with a few problems in it, for the
+    example reports: normal browsing and DNS, plus a port scan, a beacon, a DNS
+    tunnel, DGA lookups, an FTP login and a TLS session on an odd port."""
+    pkts: list[Any] = []
+    for name in (
+        "busy_client",
+        "dns_normal",
+        "usual_ports",
+        "safe_logins",
+        "port_scan_vertical",
+        "beacon",
+        "dns_tunnel",
+        "dns_dga",
+    ):
+        pkts += SCENARIOS[name][0]()
+    pkts += ftp_login(30)
+    pkts += tls(40, 48501, C2, "x.example-c2.test", port=4444)
+    return pkts

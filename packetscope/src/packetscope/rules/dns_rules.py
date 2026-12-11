@@ -143,6 +143,12 @@ BURST = Rule(
     detects="A host sending DNS queries far faster than normal within one minute.",
     references=(attack("T1071.004"),),
     check=check_burst,
+    evidence={
+        "client": "the querying host",
+        "peak_per_minute": "most queries inside any 60 s",
+        "queries, unique_names": "its queries and distinct names in the whole capture",
+    },
+    module_doc=__doc__,
 )
 TUNNEL = Rule(
     id="PS-DNS-TUNNEL",
@@ -154,6 +160,15 @@ TUNNEL = Rule(
     ),
     references=(attack("T1071.004"), attack("T1048")),
     check=check_tunnel,
+    evidence={
+        "domain": "the parent domain",
+        "distinct_names, queries": "distinct names below it, and lookups",
+        "clients": "who looked them up (up to 20)",
+        "mean_entropy": "mean bits per character of first labels of 16+ characters",
+        "max_label_len": "longest label",
+        "top_qtype": "most common query type",
+    },
+    module_doc=__doc__,
 )
 NXDOMAIN = Rule(
     id="PS-DNS-NXDOMAIN",
@@ -165,4 +180,11 @@ NXDOMAIN = Rule(
     ),
     references=(attack("T1568.002"),),
     check=check_nxdomain,
+    evidence={
+        "client": "the querying host",
+        "nxdomain, answered, rate": "failed lookups, answered lookups, and the share",
+        "domains": "distinct parent domains it looked up",
+        "examples": "up to 5 names that do not exist",
+    },
+    module_doc=__doc__,
 )

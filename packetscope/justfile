@@ -43,3 +43,15 @@ build:
 # Remove build and cache output
 clean:
     uv run python -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('dist', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'htmlcov')]"
+
+# Regenerate the test captures in testdata/
+testdata:
+    uv run python testdata/make_testdata.py
+
+# Regenerate the example reports in examples/ from testdata/demo.pcap
+examples:
+    uv run packetscope analyze testdata/demo.pcap --json examples/demo.json --html examples/demo.html --csv examples/demo-csv
+
+# Regenerate docs/detections.md from the rules
+detections:
+    uv run packetscope rules --markdown > docs/detections.md

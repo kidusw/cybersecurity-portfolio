@@ -1,0 +1,71 @@
+name: packetscope-release
+
+# Runs when a PacketScope release tag is pushed, e.g. packetscope/v1.0.0. Checks
+# that the tag matches the version in pyproject.toml, runs the tests, builds
+# the sdist and wheel, and attaches them with SHA-256 checksums to a GitHub
+# release for the tag.
+
+on:
+  push:
+    tags:
+      - "packetscope/v*"
+
+permissions:
+  contents: write # create the release and upload assets
+
+concurrency:
+  group: packetscope-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: packetscope
+    shell: bash
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (setup-uv publishes no floating major tag)
+        with:
+          working-directory: packetscope
+
+      - name: Version from tag matches pyproject.toml
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#packetscope/v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag $GITHUB_REF_NAME is not packetscope/vX.Y.Z" >&2
+            exit 1
+          fi
+          declared="$(uv version --short)"
+          if [[ "$declared" != "$version" ]]; then
+            echo "Tag says $version but pyproject.toml says $declared" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: |
+          uv sync --locked
+          uv run --frozen pytest
+
+      - name: Build
+        run: |
+          uv build
+          (cd dist && sha256sum * > SHA256SUMS)
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          prerelease=""
+          [[ "$VERSION" == *-* || "$VERSION" == 0.* ]] && prerelease="--prerelease"
+          gh release create "$GITHUB_REF_NAME" \
+            --title "PacketScope v$VERSION" \
+            --notes "PacketScope v$VERSION. Install the wheel with: uv tool install ./packetscope-$VERSION-py3-none-any.whl (or pip install). See packetscope/README.md and packetscope/docs/detections.md. Verify downloads with SHA256SUMS." \
+            --verify-tag $prerelease \
+            dist/*.whl dist/*.tar.gz dist/SHA256SUMS

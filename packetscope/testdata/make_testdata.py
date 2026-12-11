@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent))  # so `tests.captures` imports from a check
 
 from scapy.utils import wrpcap, wrpcapng  # noqa: E402
 
-from tests.captures import SCENARIOS, malformed_ip, mixed  # noqa: E402
+from tests.captures import SCENARIOS, demo, malformed_ip, mixed  # noqa: E402
 
 TRUNCATE_BYTES = 20  # cut the last record short
 
@@ -30,6 +30,7 @@ def write_all(folder: Path) -> list[Path]:
     wrpcap(str(folder / "malformed.pcap"), [*mixed()[:2], malformed_ip()])
     data = mixed_pcap.read_bytes()
     (folder / "truncated.pcap").write_bytes(data[:-TRUNCATE_BYTES])
+    wrpcap(str(folder / "demo.pcap"), sorted(demo(), key=lambda p: float(p.time)))
     rules = folder / "rules"
     rules.mkdir(exist_ok=True)
     for name, (build, _) in SCENARIOS.items():

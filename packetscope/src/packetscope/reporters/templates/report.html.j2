@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PacketScope report: {{ r.capture.file_name }}</title>
+<style>
+  :root {
+    --fg: #1b2129; --muted: #5d6774; --line: #dce1e7; --bg: #f5f6f8; --card: #fff;
+    --critical: #8f1d2c; --high: #c2410c; --medium: #a16207; --low: #2f6f9f; --info: #5d6774;
+    --accent: #0f5f7a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 24px 56px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 17px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 0; }
+  code { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .muted { color: var(--muted); }
+  .wrap { overflow-wrap: anywhere; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  header.top { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px;
+          font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: .03em; }
+  .pill.none { background: #e7eaee; color: var(--muted); }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
+  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); }
+  .sev-info { background: var(--info); }
+  .warn { margin-top: 12px; padding: 8px 12px; border-radius: 6px; background: #fff7e6; border: 1px solid #f3d7a1; font-size: 13px; }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left-width: 5px;
+             border-radius: 8px; padding: 14px 18px; margin: 0 0 12px; }
+  .finding.critical { border-left-color: var(--critical); } .finding.high { border-left-color: var(--high); }
+  .finding.medium { border-left-color: var(--medium); } .finding.low { border-left-color: var(--low); }
+  .finding.info { border-left-color: var(--info); }
+  .finding .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .finding .id { font-size: 12px; color: var(--muted); }
+  .finding p { margin: 8px 0 0; }
+  .refs { font-size: 13px; margin-top: 6px; }
+  .refs a { color: var(--accent); }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+  dl.evidence { display: grid; grid-template-columns: 160px 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; }
+  dl.evidence dt { color: var(--muted); }
+  dl.evidence dd { margin: 0; overflow-wrap: anywhere; }
+  .none-found { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { background: #eef1f4; font-weight: 600; }
+  th.num { text-align: right; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+  .bar { height: 6px; background: #e7eaee; border-radius: 3px; min-width: 60px; }
+  .bar i { display: block; height: 6px; background: var(--accent); border-radius: 3px; }
+  footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <h1>PacketScope report</h1>
+  <div class="meta wrap">{{ r.capture.file_name }} &middot; {{ r.capture.format }} &middot; SHA-256 <code>{{ r.capture.sha256 }}</code></div>
+  {% if r.capture.first_seen %}
+  <div class="meta">Traffic from {{ r.capture.first_seen }} to {{ r.capture.last_seen }} ({{ r.capture.duration_s|number }} s)</div>
+  {% endif %}
+  <div class="stats">
+    <div class="stat"><b>{{ r.capture.packets|number }}</b><span>packets</span></div>
+    <div class="stat"><b>{{ r.capture.wire_bytes|number }}</b><span>bytes on the wire</span></div>
+    <div class="stat"><b>{{ r.flows_total|number }}</b><span>flows</span></div>
+    <div class="stat"><b>{{ r.applications.dns_queries|number }}</b><span>DNS queries</span></div>
+    <div class="stat"><b>{{ r.capture.malformed|number }}</b><span>malformed packets</span></div>
+  </div>
+  <div class="counts">
+    {% for s in severities %}
+    <span class="pill {{ 'sev-' ~ s if r.finding_counts[s] else 'none' }}">{{ r.finding_counts[s] }} {{ s }}</span>
+    {% endfor %}
+  </div>
+  {% if r.capture.truncated %}
+  <div class="warn">The file ends in the middle of a packet; everything before that point was analyzed.</div>
+  {% endif %}
+</header>
+
+<h2>Findings</h2>
+{% if not r.findings %}
+<div class="none-found">No findings: no rule's thresholds were reached. The settings each rule ran with are at the end of this report.</div>
+{% endif %}
+{% for f in r.findings %}
+<section class="finding {{ f.severity }}">
+  <div class="head">
+    <span class="pill sev-{{ f.severity }}">{{ f.severity }}</span>
+    <h3>{{ f.title }}</h3>
+    <span class="id">{{ f.rule_id }}</span>
+  </div>
+  <p class="wrap">{{ f.explanation }}</p>
+  {% if f.references %}
+  <div class="refs">
+    {% for ref in f.references %}
+    {% if ref.url and (ref.url.startswith("https://attack.mitre.org/") or ref.url.startswith("https://cwe.mitre.org/")) %}
+    <a href="{{ ref.url }}" rel="noopener noreferrer">{{ ref.id if ref.id.startswith(ref.framework) else ref.framework ~ " " ~ ref.id }}</a>{% if not loop.last %}, {% endif %}
+    {% else %}
+    {{ ref.id if ref.id.startswith(ref.framework) else ref.framework ~ " " ~ ref.id }}{% if not loop.last %}, {% endif %}
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if f.evidence %}
+  <details>
+    <summary>Evidence</summary>
+    <dl class="evidence">
+      {% for key, value in f.evidence.items() %}
+      <dt>{{ key }}</dt>
+      <dd>{% if value is mapping %}{% for k, v in value.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% elif value is iterable and value is not string %}{{ value|join(", ") }}{% else %}{{ value if value is not none else "-" }}{% endif %}</dd>
+      {% endfor %}
+    </dl>
+  </details>
+  {% endif %}
+</section>
+{% endfor %}
+
+<h2>Traffic</h2>
+<div class="grid2">
+  <table>
+    <thead><tr><th>Protocol</th><th class="num">Packets</th><th class="num">Bytes</th><th>Share of bytes</th></tr></thead>
+    <tbody>
+    {% for p in r.protocols %}
+      <tr><td>{{ p.protocol }}</td><td class="num">{{ p.packets|number }}</td><td class="num">{{ p.bytes|number }}</td>
+          <td><div class="bar"><i style="width: {{ (p.byte_share * 100)|round(1) }}%"></i></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>Seen in payloads</th><th class="num">Count</th></tr></thead>
+    <tbody>
+      <tr><td>DNS queries / responses</td><td class="num">{{ r.applications.dns_queries|number }} / {{ r.applications.dns_responses|number }}</td></tr>
+      <tr><td>DNS NXDOMAIN</td><td class="num">{{ r.applications.dns_nxdomain|number }}</td></tr>
+      <tr><td>HTTP requests</td><td class="num">{{ r.applications.http_requests|number }}</td></tr>
+      <tr><td>TLS ClientHellos (with SNI)</td><td class="num">{{ r.applications.tls_client_hellos|number }} ({{ r.applications.tls_with_sni|number }})</td></tr>
+      <tr><td>FTP commands</td><td class="num">{{ r.applications.ftp_commands|number }}</td></tr>
+      {% for state, count in r.connection_states.items() %}
+      <tr><td>TCP connections {{ state }}</td><td class="num">{{ count|number }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>Top talkers</h2>
+<table>
+  <thead><tr><th>Address</th><th class="num">Sent</th><th class="num">Received</th><th class="num">Packets out / in</th><th class="num">Peers</th></tr></thead>
+  <tbody>
+  {% for t in r.top_talkers %}
+    <tr><td class="wrap">{{ t.address }}</td><td class="num">{{ t.bytes_sent|number }}</td><td class="num">{{ t.bytes_received|number }}</td>
+        <td class="num">{{ t.packets_sent|number }} / {{ t.packets_received|number }}</td><td class="num">{{ t.peers|number }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Top flows</h2>
+<table>
+  <thead><tr><th>Client</th><th>Server</th><th>Proto</th><th>App</th><th>State</th><th>Name</th><th class="num">Packets</th><th class="num">Bytes</th><th class="num">Seconds</th></tr></thead>
+  <tbody>
+  {% for fl in r.top_flows %}
+    <tr><td class="wrap">{{ endpoint(fl.client, fl.client_port) }}</td><td class="wrap">{{ endpoint(fl.server, fl.server_port) }}</td>
+        <td>{{ fl.proto }}</td><td>{{ fl.app or fl.service or "-" }}</td><td>{{ fl.state or "-" }}</td><td class="wrap">{{ fl.name or "" }}</td>
+        <td class="num">{{ fl.packets|number }}</td><td class="num">{{ fl.bytes|number }}</td><td class="num">{{ fl.duration_s|number }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if r.dns_hosts %}
+<h2>DNS</h2>
+<table>
+  <thead><tr><th>Client</th><th class="num">Queries</th><th class="num">Peak per minute</th><th class="num">NXDOMAIN</th><th class="num">Unique names</th><th class="num">Longest label</th></tr></thead>
+  <tbody>
+  {% for h in r.dns_hosts %}
+    <tr><td class="wrap">{{ h.client }}</td><td class="num">{{ h.queries|number }}</td><td class="num">{{ h.peak_per_minute|number }}</td>
+        <td class="num">{{ h.nxdomain|number }} of {{ h.answered|number }} ({{ h.nxdomain_rate|percent }})</td>
+        <td class="num">{{ h.unique_names|number }}</td><td class="num">{{ h.max_label_len }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p></p>
+<table>
+  <thead><tr><th>Domain</th><th class="num">Queries</th><th class="num">Distinct names</th><th class="num">Clients</th><th class="num">NXDOMAIN</th><th class="num">Longest label</th><th class="num">Entropy</th><th>Type</th></tr></thead>
+  <tbody>
+  {% for d in r.dns_domains %}
+    <tr><td class="wrap">{{ d.parent }}{% if d.reverse %} <span class="muted">(reverse lookups)</span>{% endif %}</td>
+        <td class="num">{{ d.queries|number }}</td><td class="num">{{ d.unique_subdomains|number }}</td><td class="num">{{ d.clients|number }}</td>
+        <td class="num">{{ d.nxdomain|number }}</td><td class="num">{{ d.max_label_len }}</td>
+        <td class="num">{{ "%.2f"|format(d.mean_entropy) if d.mean_entropy is not none else "-" }}</td><td>{{ d.top_qtype or "-" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if r.rare_tlds %}
+<p class="meta">TLDs on the rare-TLD list:
+{% for t in r.rare_tlds %}.{{ t.tld }} ({{ t.queries|number }} queries, {{ t.names|number }} names){% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+{% endif %}
+
+<h2>Rule settings</h2>
+<table>
+  <thead><tr><th>Rule</th><th>Settings</th></tr></thead>
+  <tbody>
+  {% for rule_id, settings in r.rules.items() %}
+    <tr><td>{{ rule_id }}</td><td class="wrap"><code>{% for k, v in settings.items() %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<footer>
+  Generated {{ r.generated_at }} by PacketScope {{ r.tool_version }} (report schema {{ r.schema_version }}).
+  PacketScope reads capture files only; it sends no traffic. Credentials in findings are masked.
+  Names and addresses in this report come from the capture and are shown as text, never as links.
+</footer>
+</main>
+</body>
+</html>

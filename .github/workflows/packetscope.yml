@@ -91,3 +91,25 @@ jobs:
           /tmp/wheel-check/bin/packetscope --version
           # The bundled DNS reference lists must be inside the wheel.
           /tmp/wheel-check/bin/python -c "from packetscope import dns; assert dns.public_suffixes() and dns.default_rare_tlds()"
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build -t packetscope:ci .
+
+      - name: Smoke test (non-root, no network, analyzes a capture, --fail-on)
+        run: |
+          test "$(docker inspect packetscope:ci --format '{{.Config.User}}')" = "10001:10001"
+          docker run --rm --network none packetscope:ci --version
+          docker run --rm --network none -v "$PWD/testdata:/data:ro" packetscope:ci \
+            analyze /data/rules/port_scan_vertical.pcap --json - | grep -q '"rule_id": "PS-PORT-SCAN"'
+          set +e
+          docker run --rm --network none -v "$PWD/testdata:/data:ro" packetscope:ci \
+            analyze /data/rules/cleartext_logins.pcap --fail-on high > /dev/null
+          code=$?
+          set -e
+          test "$code" -eq 1
