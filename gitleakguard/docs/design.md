@@ -63,6 +63,15 @@ Each filter is a separate function with its own table of cases, and every suppre
 - **Inline allow.** A line containing `gitleakguard:allow` (in any comment syntax) is not reported. The finding is still counted as allowed, so a scan can show how many were waved through.
 - **Allowlists** from the config file: by path glob, by regex on the secret, by rule ID, by fingerprint.
 
+## Configuration
+
+`.gitleakguard.yml` adds rules, disables or overrides built-in ones and lists allowlist entries; the format and every validation error are in [config.md](config.md). Decisions:
+
+- **Strict.** Unknown keys (`KnownFields`), unknown rule IDs and severities, invalid regexes are errors with their location, all reported at once, exit code 2. A misspelt `allow` key that silently did nothing, or a misspelt rule ID in `disable` that left the rule on, is worse than a failed run.
+- **Every allowlist entry needs a reason,** and at least one of paths, secrets or fingerprints; turning a rule off everywhere is `disable`, which is visible as such.
+- **Allowed findings are marked, not dropped,** so they are counted in the summary and listed by `--report-allowed`. An allowlist that waves through 400 findings should be visible.
+- **Secret regexes need the full secret,** so the allowlist runs inside the detector, before masking; it gets the same rule ID, path, secret and fingerprint the finding will have.
+
 ## Masking
 
 `internal/mask` is the only place a full secret exists after matching. `mask.Secret(s)` keeps the first 4 characters and appends `****`; for short values it keeps fewer, never more than a quarter of the value (a 12-character password shows 3), and values under 8 characters show none. The `Finding` model holds only the masked form, so a reporter cannot print what it never receives. Tests apply every built-in rule to its corpus examples and check that no output format contains the generated secret.

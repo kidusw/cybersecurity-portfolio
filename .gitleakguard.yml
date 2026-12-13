@@ -1,0 +1,9 @@
+# GitLeakGuard settings for this repository (gitleakguard/docs/config.md).
+version: 1
+
+allow:
+  - reason: >-
+      WebGuard's lab site is deliberately insecure: its exposed .env with a
+      weak password is the finding WebGuard's own tests expect to detect.
+    paths: ["webguard/lab/weak-site/"]
+    rules: [generic-secret]

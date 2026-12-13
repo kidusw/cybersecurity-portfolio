@@ -73,4 +73,7 @@ type Finding struct {
 	Location    Location `json:"location"`
 	Commit      *Commit  `json:"commit,omitempty"`
 	Entropy     float64  `json:"entropy"`
+	// AllowedBy is the reason an allowlist entry gave for waving the
+	// finding through; empty for a finding that counts.
+	AllowedBy string `json:"allowed_by,omitempty"`
 }

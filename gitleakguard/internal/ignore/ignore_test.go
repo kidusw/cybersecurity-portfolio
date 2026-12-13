@@ -157,3 +157,31 @@ func TestReadFile(t *testing.T) {
 		t.Error("a directory named .gitignore should be an error")
 	}
 }
+
+func TestListMatchFileChecksParentDirectories(t *testing.T) {
+	l, err := Parse("", "deploy/\n*.md\n!keep.md\n/build\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"deploy/id_rsa", true},
+		{"a/deploy/key", true}, // deploy/ is unanchored
+		{"deploy", false},      // a file named deploy is not the directory
+		{"docs/x.md", true},
+		{"docs/keep.md", false},
+		{"build/out/x", true},
+		{"src/build/x", false},
+		{"src/main.go", false},
+	}
+	for _, tt := range tests {
+		if got := l.MatchFile(tt.path); got != tt.want {
+			t.Errorf("MatchFile(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+	if !l.Match("deploy", true) || l.Match("deploy", false) {
+		t.Error("Match does not respect isDir")
+	}
+}

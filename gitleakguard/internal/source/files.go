@@ -188,7 +188,7 @@ func walkTree(ctx context.Context, root string, opts Options, excludes ignore.Li
 			if d.Name() == ".git" {
 				return filepath.SkipDir
 			}
-			if excluded(excludes, rel, true) {
+			if excludes.Match(rel, true) {
 				stats.Skip(SkipExcluded)
 				return filepath.SkipDir
 			}
@@ -199,7 +199,7 @@ func walkTree(ctx context.Context, root string, opts Options, excludes ignore.Li
 			enter(rel)
 			return nil
 		}
-		if excluded(excludes, rel, false) {
+		if excludes.Match(rel, false) {
 			stats.Skip(SkipExcluded)
 			return nil
 		}
@@ -227,8 +227,6 @@ func walkGit(ctx context.Context, root string, opts Options, excludes ignore.Lis
 	if err != nil {
 		return nil, err
 	}
-	var m ignore.Matcher
-	m.Push(excludes)
 	var files []File
 	seen := map[string]bool{}
 	for _, rel := range strings.Split(string(out), "\x00") {
@@ -236,7 +234,7 @@ func walkGit(ctx context.Context, root string, opts Options, excludes ignore.Lis
 			continue
 		}
 		seen[rel] = true
-		if excludedPath(&m, rel) {
+		if excludes.MatchFile(rel) {
 			stats.Skip(SkipExcluded)
 			continue
 		}
@@ -248,28 +246,6 @@ func walkGit(ctx context.Context, root string, opts Options, excludes ignore.Lis
 		files = append(files, f)
 	}
 	return files, nil
-}
-
-// excludedPath checks a file and each of its parent directories against the
-// excludes, since git lists files, not the directories a walk would skip.
-func excludedPath(m *ignore.Matcher, rel string) bool {
-	parts := strings.Split(rel, "/")
-	for i := 1; i < len(parts); i++ {
-		if m.Ignored(strings.Join(parts[:i], "/"), true) {
-			return true
-		}
-	}
-	return m.Ignored(rel, false)
-}
-
-func excluded(l ignore.List, rel string, isDir bool) bool {
-	ex := false
-	for _, p := range l.Patterns {
-		if p.Match(rel, isDir) {
-			ex = !p.Negate
-		}
-	}
-	return ex
 }
 
 // check applies the per-file rules: no symlinks or special files, size limit.

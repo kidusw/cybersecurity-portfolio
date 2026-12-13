@@ -4,26 +4,31 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/spf13/cobra"
 
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/config"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/detect"
-	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/rules"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/scan"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/source"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/pkg/models"
 )
 
 type scanFlags struct {
-	excludes    []string
-	maxFileSize string
-	noGitIgnore bool
-	noGit       bool
-	quiet       bool
-	workers     int
+	excludes      []string
+	maxFileSize   string
+	noGitIgnore   bool
+	noGit         bool
+	quiet         bool
+	workers       int
+	config        string
+	noConfig      bool
+	reportAllowed bool
 }
 
 func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
@@ -36,6 +41,11 @@ func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
 Inside a Git work tree, the files scanned are the ones git lists: tracked
 files and untracked files that are not ignored. Elsewhere, .gitignore files
 are applied by GitLeakGuard itself.
+
+Settings come from .gitleakguard.yml in the scanned directory, or the file
+given with --config: custom rules, disabled or overridden built-in rules,
+and allowlist entries (see docs/config.md). Allowed findings do not fail the
+scan; --report-allowed lists them with the reason.
 
 Findings go to standard output, one per line, with the secret masked; the
 summary and warnings go to standard error. Exit code 1 means findings.`,
@@ -57,11 +67,12 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 			if err != nil {
 				return usageError{fmt.Errorf("--max-file-size: %w", err)}
 			}
-			rs, err := rules.Compile(rules.Builtin())
+			cfg, err := loadConfig(root, f)
 			if err != nil {
 				return err
 			}
-			res, err := scan.Dir(cmd.Context(), root, detect.New(rs), scan.Options{
+			det := detect.New(cfg.Rules).WithAllowlist(cfg.Allow)
+			res, err := scan.Dir(cmd.Context(), root, det, scan.Options{
 				Workers: f.workers,
 				Source: source.Options{
 					Excludes:    f.excludes,
@@ -74,7 +85,13 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 				return err
 			}
 			printFindings(stdout, res.Findings)
+			if f.reportAllowed {
+				printFindings(stdout, res.Allowed)
+			}
 			if !f.quiet {
+				if cfg.Path != "" {
+					_, _ = fmt.Fprintf(stderr, "config: %s\n", printable(cfg.Path))
+				}
 				printSummary(stderr, res)
 			}
 			if len(res.Findings) > 0 {
@@ -89,18 +106,56 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 	fl.BoolVar(&f.noGitIgnore, "no-git-ignore", false, "scan files that .gitignore excludes too")
 	fl.BoolVar(&f.noGit, "no-git", false, "do not run git; apply .gitignore files directly")
 	fl.BoolVarP(&f.quiet, "quiet", "q", false, "print findings only, no summary")
+	fl.StringVarP(&f.config, "config", "c", "", "read settings from this `file` instead of PATH/.gitleakguard.yml")
+	fl.BoolVar(&f.noConfig, "no-config", false, "ignore .gitleakguard.yml: built-in rules, no allowlist")
+	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list findings an allowlist entry waved through, with the reason")
 	fl.IntVar(&f.workers, "workers", 0, "files scanned in parallel (default: one per CPU)")
 	_ = fl.MarkHidden("workers")
 	return cmd
 }
 
 // printFindings writes one line per finding: location, severity, rule,
-// masked secret.
+// masked secret, and for an allowed finding the reason.
 func printFindings(w io.Writer, fs []models.Finding) {
 	for _, f := range fs {
-		_, _ = fmt.Fprintf(w, "%s:%d:%d  %-8s  %-24s  %s\n", printable(f.Location.Path),
-			f.Location.StartLine, f.Location.StartColumn, f.Severity, f.RuleID, f.Masked)
+		allowed := ""
+		if f.AllowedBy != "" {
+			allowed = "  allowed: " + printable(f.AllowedBy)
+		}
+		_, _ = fmt.Fprintf(w, "%s:%d:%d  %-8s  %-24s  %s%s\n", printable(f.Location.Path),
+			f.Location.StartLine, f.Location.StartColumn, f.Severity, f.RuleID, f.Masked, allowed)
 	}
+}
+
+// loadConfig finds and loads the settings for a scan of root. Config errors
+// are usage errors (exit code 2).
+func loadConfig(root string, f scanFlags) (*config.Config, error) {
+	if f.noConfig {
+		if f.config != "" {
+			return nil, usageError{errors.New("--config and --no-config together")}
+		}
+		return config.Default()
+	}
+	path := f.config
+	if path == "" {
+		dir := root
+		if info, err := os.Stat(root); err == nil && !info.IsDir() {
+			dir = filepath.Dir(root)
+		}
+		found, err := config.Find(dir)
+		if err != nil {
+			return nil, usageError{err}
+		}
+		if found == "" {
+			return config.Default()
+		}
+		path = found
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil, usageError{err}
+	}
+	return cfg, nil
 }
 
 func printSummary(w io.Writer, res scan.Result) {
@@ -118,8 +173,12 @@ func printSummary(w io.Writer, res scan.Result) {
 	if len(parts) > 0 {
 		found += " (" + strings.Join(parts, ", ") + ")"
 	}
-	_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s\n", found, plural(res.Stats.Files, "file"),
-		humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), res.Stats.IgnoreMode)
+	allowed := ""
+	if len(res.Allowed) > 0 {
+		allowed = fmt.Sprintf("; %d allowed by the config", len(res.Allowed))
+	}
+	_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s%s\n", found, plural(res.Stats.Files, "file"),
+		humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), res.Stats.IgnoreMode, allowed)
 	if len(res.Stats.Skipped) > 0 {
 		var skipped []string
 		for _, reason := range []string{source.SkipIgnored, source.SkipExcluded, source.SkipBinary,

@@ -2,7 +2,7 @@
 
 Secret scanner, written in Go. GitLeakGuard finds exposed credentials (API keys, tokens, private keys, passwords in connection strings) in files and in Git history, masks them in every output, and fails CI with SARIF results that GitHub code scanning shows in the Security tab.
 
-> **Status: in development (milestone 2: built-in rules and `scan`).** Custom rules, Git history, false-positive filters and SARIF are the next milestones. The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 3: custom rules and allowlists).** Git history, false-positive filters and SARIF are the next milestones. The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Usage
 
@@ -26,6 +26,8 @@ src/app.py:7:37  high      connection-string         lnqr****
 Findings go to standard output and the summary to standard error. Exit codes: 0 nothing found, 1 findings, 2 bad usage, 3 scan error.
 
 Inside a Git work tree the files scanned are the ones git lists (tracked, plus untracked files that are not ignored). `--no-git-ignore` scans ignored files too; `--max-file-size` (default 1 MiB) and binary detection skip the rest. The 13 built-in rules (AWS, GitHub, GitLab, Slack, Stripe, Google, private keys including PuTTY, JWTs, passwords in connection URLs and in assignments) are listed in [docs/rules.md](docs/rules.md).
+
+Settings live in `.gitleakguard.yml` in the scanned directory (or `--config FILE`): custom rules, disabled or re-graded built-in rules, and allowlist entries by path, rule, secret pattern or fingerprint, each with a required reason. The file is validated strictly; see [docs/config.md](docs/config.md).
 
 ## Principles
 

@@ -38,6 +38,30 @@ func Parse(dir, text string) (List, error) {
 	return l, errors.Join(append(errs, sc.Err())...)
 }
 
+// Match reports whether the list's last pattern that matches rel (relative
+// to the list's directory) excludes it.
+func (l List) Match(rel string, isDir bool) bool {
+	ex := false
+	for _, p := range l.Patterns {
+		if p.Match(rel, isDir) {
+			ex = !p.Negate
+		}
+	}
+	return ex
+}
+
+// MatchFile reports whether a file path, or any directory above it, matches,
+// for checking listed paths (from git, or findings) rather than walking.
+func (l List) MatchFile(rel string) bool {
+	parts := strings.Split(rel, "/")
+	for i := 1; i < len(parts); i++ {
+		if l.Match(strings.Join(parts[:i], "/"), true) {
+			return true
+		}
+	}
+	return l.Match(rel, false)
+}
+
 // Matcher decides whether paths are ignored, given the lists that apply.
 // Lists are consulted in order (root first, deepest last) and within a list
 // the last matching pattern wins, as in git.

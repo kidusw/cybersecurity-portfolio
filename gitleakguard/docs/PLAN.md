@@ -75,7 +75,7 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 - [x] Masking in every output, tested per rule
 - [x] Directory scanning with .gitignore, excludes, binary and size limits
 - [x] Built-in rules with positive and look-alike tests
-- [ ] Custom rules and allowlists in `.gitleakguard.yml`
+- [x] Custom rules and allowlists in `.gitleakguard.yml`
 - [ ] Git history scanning with de-duplication
 - [ ] Entropy, placeholder, keyword and inline-allow filtering
 - [ ] SARIF 2.1.0 validated against the schema; JSON report

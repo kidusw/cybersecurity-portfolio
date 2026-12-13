@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/allow"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/mask"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/rules"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/pkg/models"
@@ -21,10 +22,17 @@ import (
 // Detector applies a compiled rule set. It is safe for concurrent use.
 type Detector struct {
 	rules []*rules.Rule
+	allow *allow.List
 }
 
 // New returns a detector for the given compiled rules.
 func New(rs []*rules.Rule) *Detector { return &Detector{rules: rs} }
+
+// WithAllowlist returns a detector that marks findings the list allows
+// (Finding.AllowedBy) instead of dropping them, so they can be counted.
+func (d *Detector) WithAllowlist(l *allow.List) *Detector {
+	return &Detector{rules: d.rules, allow: l}
+}
 
 // Rules returns the detector's rules.
 func (d *Detector) Rules() []*rules.Rule { return d.rules }
@@ -73,14 +81,17 @@ func (d *Detector) Scan(path, text string) []models.Finding {
 		loc := models.Location{Path: path}
 		loc.StartLine, loc.StartColumn = position(text, lines, c.start)
 		loc.EndLine, loc.EndColumn = position(text, lines, c.end)
+		fp := Fingerprint(c.rule, path, loc.StartLine, c.secret)
+		reason, _ := d.allow.Match(c.rule.ID, path, c.secret, fp)
 		findings = append(findings, models.Finding{
 			RuleID:      c.rule.ID,
 			Description: c.rule.Description,
 			Severity:    c.rule.Severity,
 			Masked:      mask.Secret(c.secret),
-			Fingerprint: Fingerprint(c.rule, path, loc.StartLine, c.secret),
+			Fingerprint: fp,
 			Location:    loc,
 			Entropy:     math.Round(Entropy(c.secret)*1000) / 1000,
+			AllowedBy:   reason,
 		})
 	}
 	SortFindings(findings)
