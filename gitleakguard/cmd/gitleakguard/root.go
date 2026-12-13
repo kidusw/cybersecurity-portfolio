@@ -82,5 +82,6 @@ their providers.`,
 		return usageError{err}
 	})
 	root.SetVersionTemplate("gitleakguard {{.Version}}\n")
+	root.AddCommand(newScanCmd(stdout, stderr), newRulesCmd(stdout))
 	return root
 }

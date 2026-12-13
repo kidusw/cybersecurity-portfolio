@@ -61,14 +61,19 @@ type File struct {
 
 // Stats counts what the walk saw.
 type Stats struct {
-	Files      int            `json:"files"`
-	Bytes      int64          `json:"bytes"`
+	Files int   `json:"files"` // files read and scanned
+	Bytes int64 `json:"bytes"`
+	// Skipped counts entries passed over, by reason. A directory pruned
+	// by an ignore or exclude rule counts once, not once per file in it;
+	// inside a Git work tree, git does not list ignored files at all, so
+	// they are not counted.
 	Skipped    map[string]int `json:"skipped"`
 	IgnoreMode string         `json:"ignore_mode"`
 	Warnings   []string       `json:"warnings,omitempty"`
 }
 
-func (s *Stats) skip(reason string) {
+// Skip counts a file skipped for reason.
+func (s *Stats) Skip(reason string) {
 	if s.Skipped == nil {
 		s.Skipped = map[string]int{}
 	}
@@ -97,7 +102,7 @@ func Walk(ctx context.Context, root string, opts Options) ([]File, Stats, error)
 		stats.IgnoreMode = IgnoreNone
 		f, reason := check(abs, filepath.Base(abs), opts)
 		if reason != "" {
-			stats.skip(reason)
+			stats.Skip(reason)
 			return nil, stats, nil
 		}
 		stats.Files, stats.Bytes = 1, f.Size
@@ -165,7 +170,7 @@ func walkTree(ctx context.Context, root string, opts Options, excludes ignore.Li
 			return ctxErr
 		}
 		if err != nil {
-			stats.skip(SkipError)
+			stats.Skip(SkipError)
 			stats.Warnings = append(stats.Warnings, err.Error())
 			if d != nil && d.IsDir() {
 				return filepath.SkipDir
@@ -184,27 +189,27 @@ func walkTree(ctx context.Context, root string, opts Options, excludes ignore.Li
 				return filepath.SkipDir
 			}
 			if excluded(excludes, rel, true) {
-				stats.skip(SkipExcluded)
+				stats.Skip(SkipExcluded)
 				return filepath.SkipDir
 			}
 			if m.Ignored(rel, true) {
-				stats.skip(SkipIgnored)
+				stats.Skip(SkipIgnored)
 				return filepath.SkipDir
 			}
 			enter(rel)
 			return nil
 		}
 		if excluded(excludes, rel, false) {
-			stats.skip(SkipExcluded)
+			stats.Skip(SkipExcluded)
 			return nil
 		}
 		if m.Ignored(rel, false) {
-			stats.skip(SkipIgnored)
+			stats.Skip(SkipIgnored)
 			return nil
 		}
 		f, reason := check(p, rel, opts)
 		if reason != "" {
-			stats.skip(reason)
+			stats.Skip(reason)
 			return nil
 		}
 		files = append(files, f)
@@ -232,12 +237,12 @@ func walkGit(ctx context.Context, root string, opts Options, excludes ignore.Lis
 		}
 		seen[rel] = true
 		if excludedPath(&m, rel) {
-			stats.skip(SkipExcluded)
+			stats.Skip(SkipExcluded)
 			continue
 		}
 		f, reason := check(filepath.Join(root, filepath.FromSlash(rel)), rel, opts)
 		if reason != "" {
-			stats.skip(reason)
+			stats.Skip(reason)
 			continue
 		}
 		files = append(files, f)

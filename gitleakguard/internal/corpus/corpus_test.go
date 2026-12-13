@@ -32,7 +32,7 @@ var shapes = map[string]*regexp.Regexp{
 	SlackWebhook:       regexp.MustCompile(`^https://hooks\.slack\.com/services/T[A-Z0-9]{8}/B[A-Z0-9]{10}/[A-Za-z0-9]{24}$`),
 	StripeSecretKey:    regexp.MustCompile(`^sk_live_[A-Za-z0-9]{24}$`),
 	GoogleAPIKey:       regexp.MustCompile(`^AIza[A-Za-z0-9_-]{35}$`),
-	PrivateKey:         regexp.MustCompile(`(?s)^-----BEGIN (RSA|OPENSSH) PRIVATE KEY-----\n.*\n-----END (RSA|OPENSSH) PRIVATE KEY-----$`),
+	PrivateKey:         regexp.MustCompile(`^[A-Za-z0-9+/=\n]{40,}$`), // the key body
 	JWT:                regexp.MustCompile(`^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$`),
 	ConnectionString:   regexp.MustCompile(`^[a-z]{8,9}[A-Z]{4}[0-9]+!$`), // the password part
 	GenericSecret:      regexp.MustCompile(`^[a-z]{10}[A-Z]{5}[0-9]{4}!$`),
@@ -94,7 +94,7 @@ func TestEveryFileHasALookAlikeOrIsAKey(t *testing.T) {
 		for _, l := range c.LookAlikes {
 			has = has || l.Path == p
 		}
-		if !has && !strings.HasPrefix(p, "deploy/id_") {
+		if !has && !strings.HasPrefix(p, "deploy/") {
 			t.Errorf("%s has no look-alike", p)
 		}
 	}

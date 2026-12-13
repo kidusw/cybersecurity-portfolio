@@ -71,10 +71,10 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 
 ## v1.0 checklist
 
-- [ ] Cobra CLI (`scan`, `rules`, `--version`)
-- [ ] Masking in every output, tested per rule
+- [x] Cobra CLI (`scan`, `rules`, `--version`)
+- [x] Masking in every output, tested per rule
 - [x] Directory scanning with .gitignore, excludes, binary and size limits
-- [ ] Built-in rules with positive and look-alike tests
+- [x] Built-in rules with positive and look-alike tests
 - [ ] Custom rules and allowlists in `.gitleakguard.yml`
 - [ ] Git history scanning with de-duplication
 - [ ] Entropy, placeholder, keyword and inline-allow filtering

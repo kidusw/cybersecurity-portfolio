@@ -42,8 +42,9 @@ func ParseSeverity(s string) (Severity, error) {
 	return v, nil
 }
 
-// Location is where a finding is: a path relative to the scan root, with
-// forward slashes, and 1-based lines and columns (columns count runes).
+// Location is where a finding's secret is: a path relative to the scan root,
+// with forward slashes, and 1-based lines and columns. Columns count runes;
+// EndColumn is the column just after the secret, as in SARIF.
 type Location struct {
 	Path        string `json:"path"`
 	StartLine   int    `json:"start_line"`

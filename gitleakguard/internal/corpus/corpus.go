@@ -59,7 +59,14 @@ type LookAlike struct {
 	Path string
 	Line int
 	Why  string
+	// Filter names the false-positive filter that must reject it; empty
+	// means the rule patterns themselves must not match it.
+	Filter string
 }
+
+// FilterPlaceholder marks look-alikes that match a rule's pattern and are
+// rejected by placeholder detection (milestone 5).
+const FilterPlaceholder = "placeholder"
 
 // Corpus is a generated set of files with their expected findings.
 type Corpus struct {
@@ -155,14 +162,21 @@ func (f *file) secret(ruleID, before, value, after string) {
 	f.g.c.Secrets = append(f.g.c.Secrets, Secret{RuleID: ruleID, Path: f.path, Line: len(f.lines), Value: value})
 }
 
-// block records a multi-line secret (a private key) starting on its first line.
-func (f *file) block(ruleID, value string) {
-	f.g.c.Secrets = append(f.g.c.Secrets, Secret{RuleID: ruleID, Path: f.path, Line: len(f.lines) + 1, Value: value})
-	f.lines = append(f.lines, strings.Split(value, "\n")...)
+// key records a multi-line key: header lines, the secret body (whose first
+// line is the finding's line), then trailer lines.
+func (f *file) key(ruleID string, header []string, body string, trailer ...string) {
+	f.lines = append(f.lines, header...)
+	f.g.c.Secrets = append(f.g.c.Secrets, Secret{RuleID: ruleID, Path: f.path, Line: len(f.lines) + 1, Value: body})
+	f.lines = append(f.lines, strings.Split(body, "\n")...)
+	f.lines = append(f.lines, trailer...)
 }
 
-func (f *file) lookAlike(why string, lines ...string) {
-	f.g.c.LookAlikes = append(f.g.c.LookAlikes, LookAlike{Path: f.path, Line: len(f.lines) + 1, Why: why})
+func (f *file) lookAlike(why string, lines ...string) { f.filtered("", why, lines...) }
+
+func (f *file) placeholder(why string, lines ...string) { f.filtered(FilterPlaceholder, why, lines...) }
+
+func (f *file) filtered(filter, why string, lines ...string) {
+	f.g.c.LookAlikes = append(f.g.c.LookAlikes, LookAlike{Path: f.path, Line: len(f.lines) + 1, Why: why, Filter: filter})
 	f.lines = append(f.lines, lines...)
 }
 
@@ -233,13 +247,13 @@ func (g *gen) password(n int) string {
 	return g.chars(lower, n/2) + g.chars(upper, n/4) + g.chars(digits, n-n/2-n/4-1) + "!"
 }
 
-func (g *gen) pem(kind string) string {
-	lines := []string{"-----BEGIN " + kind + " PRIVATE " + "KEY-----"}
+// pemBody is the base64 body of a generated PEM private key.
+func (g *gen) pemBody() string {
+	var lines []string
 	for range privateKeyBodyLines {
 		lines = append(lines, g.chars(base64Chars, 64))
 	}
-	lines = append(lines, g.chars(base64Chars, 24)+"==", "-----END "+kind+" PRIVATE "+"KEY-----")
-	return strings.Join(lines, "\n")
+	return strings.Join(append(lines, g.chars(base64Chars, 24)+"=="), "\n")
 }
 
 // --- files ----------------------------------------------------------------------------
@@ -262,9 +276,9 @@ func (g *gen) settingsYAML() {
 	f.text("maps:")
 	f.secret(GoogleAPIKey, "  api_key: ", g.googleAPIKey(), "")
 	f.text("mail:", "  host: smtp.example.test")
-	f.lookAlike("a placeholder", "  password: changeme")
+	f.placeholder("a placeholder", "  password: changeme")
 	f.lookAlike("a placeholder in angle brackets", "  api_key: <your-api-key>")
-	f.lookAlike("a masked value", `  token: "********"`)
+	f.placeholder("a masked value", `  token: "********"`)
 	f.done()
 }
 
@@ -315,11 +329,31 @@ func (g *gen) compose() {
 }
 
 func (g *gen) privateKeys() {
+	pem := func(kind string) (string, string) {
+		return "-----BEGIN " + kind + "PRIVATE " + "KEY-----", "-----END " + kind + "PRIVATE " + "KEY-----"
+	}
 	f := g.file("deploy/id_rsa")
-	f.block(PrivateKey, g.pem("RSA"))
+	begin, end := pem("RSA ")
+	f.key(PrivateKey, []string{begin}, g.pemBody(), end)
 	f.done()
 	f = g.file("deploy/id_ed25519")
-	f.block(PrivateKey, g.pem("OPENSSH"))
+	begin, end = pem("OPENSSH ")
+	f.key(PrivateKey, []string{begin}, g.pemBody(), end)
+	f.done()
+	f = g.file("deploy/legacy.pem")
+	begin, end = pem("")
+	f.key(PrivateKey, []string{begin}, g.pemBody(), end)
+	f.done()
+	f = g.file("deploy/putty.ppk")
+	f.key(PrivateKey, []string{
+		"PuTTY-User-Key-File-3: ssh-ed25519",
+		"Encryption: none",
+		"Comment: deploy@example.test",
+		"Public-Lines: 2",
+		g.chars(base64Chars, 64),
+		g.chars(base64Chars, 4) + "==",
+		"Private-Lines: 1",
+	}, g.chars(base64Chars, 44), "Private-MAC: "+g.chars(hexChars, 64))
 	f.done()
 	f = g.file("deploy/server.pub.pem")
 	f.lookAlike("a public key", "-----BEGIN PUBLIC KEY-----", g.chars(base64Chars, 64), "-----END PUBLIC KEY-----")
@@ -331,11 +365,11 @@ func (g *gen) readme() {
 	f := g.file("README.md")
 	f.text("# Inventory service", "", "Configure credentials in `.env`, for example:", "", "```")
 	// AWS's own documentation example key: public, and a placeholder by design.
-	f.lookAlike("AWS's documentation example key ID", "AWS_ACCESS_KEY_ID="+"AKIA"+"IOSFODNN7"+"EXAMPLE")
-	f.lookAlike("AWS's documentation example secret", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCY"+"EXAMPLEKEY")
-	f.lookAlike("a placeholder GitHub token", "GITHUB_TOKEN=ghp_"+strings.Repeat("x", 36))
-	f.lookAlike("a placeholder Slack token", "SLACK_BOT_TOKEN=xoxb-your-token-here")
-	f.lookAlike("a placeholder password", "DB_PASSWORD=your_password_here")
+	f.placeholder("AWS's documentation example key ID", "AWS_ACCESS_KEY_ID="+"AKIA"+"IOSFODNN7"+"EXAMPLE")
+	f.placeholder("AWS's documentation example secret", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCY"+"EXAMPLEKEY")
+	f.placeholder("a placeholder GitHub token", "GITHUB_TOKEN=ghp_"+strings.Repeat("x", 36))
+	f.placeholder("a placeholder Slack token", "SLACK_BOT_TOKEN=xoxb-your-token-here")
+	f.placeholder("a placeholder password", "DB_PASSWORD=your_password_here")
 	f.text("```")
 	f.done()
 }

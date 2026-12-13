@@ -47,9 +47,11 @@ Skipped files are counted by reason in the report's stats, so "0 findings" can b
 
 A rule is: ID (`aws-access-key-id`), description, severity, Go regex, which capture group is the secret, keywords, an optional minimum entropy, and tags.
 
-- **Keyword prefilter.** Each rule lists cheap literal keywords (`AKIA`, `ghp_`, `xox`, `-----BEGIN`, `password`). A fragment is run through a rule's regex only if it contains one of its keywords, matched case-insensitively with a single Aho-Corasick-style pass, or plain `strings.Contains` until profiling says otherwise. Most text contains none, so most regexes never run.
+- **Keyword prefilter, per line.** Each rule lists cheap literal keywords (`akia`, `ghp_`, `xoxb-`, `-----begin`, `passw`). The text is lowercased once (ASCII only, so byte offsets do not move), each keyword is found with `strings.Index`, and a rule's regex runs only on the lines that contain one of its keywords. Multi-line rules (private keys) run on the whole text, and only if a keyword occurs. Running regexes on whole files was 3.6 MB/s on the secret-dense corpus; per-line matching doubled that there and gives about 60 MB/s per core on ordinary source code (Go's `net` package, 4.5 MB). Files are scanned in parallel, one worker per CPU. A side effect: a single-line rule cannot match across a line break, which is what single-line formats need anyway.
+- **Overlaps.** A generic rule gives way to a format rule that matched overlapping text (`GITHUB_TOKEN = "ghp_..."` is one GitHub token finding, not also a generic secret). Two rules of the same kind on the same span report once.
+- **Positions.** Lines are 1-based; columns are 1-based and count runes; the end column is the one after the secret, as SARIF's `endColumn` is. The location is the secret's, not the whole match's: for a private key, the body, starting the line after `-----BEGIN`.
 - **Go's regexp is RE2:** matching is linear in the input, so a user's custom rule cannot cause catastrophic backtracking (ReDoS) on a crafted file. This is a reason Go suits the tool, and custom rules are compiled with the same engine.
-- **Secret group.** The regex matches context (`password\s*=\s*"(...)"`), and only the capture group is the secret: entropy is measured on it, it is masked, and its position gives the column.
+- **Secret group.** The regex matches context (`password\s*=\s*"(...)"`), and only the group named `secret` is the secret: entropy is measured on it, it is masked, and its position gives the column. A pattern may name several alternatives `secret` (quoted with `"`, with `'`, or bare), and the first that took part in the match is used. The built-in rules are listed in [rules.md](rules.md), generated from the code.
 
 ## False-positive filtering
 
