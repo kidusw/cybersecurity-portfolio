@@ -94,9 +94,13 @@ func TestScanUsageErrors(t *testing.T) {
 }
 
 func TestParseSize(t *testing.T) {
-	for in, want := range map[string]int64{"1": 1, "512KB": 512000, "1MiB": 1 << 20, "2m": 2 << 20, " 3 kib ": 3072, "10b": 10} {
-		if got, err := parseSize(in); err != nil || got != want {
-			t.Errorf("parseSize(%q) = %d, %v", in, got, err)
+	tests := []struct {
+		in   string
+		want int64
+	}{{"1", 1}, {"512KB", 512000}, {"1MiB", 1 << 20}, {"2m", 2 << 20}, {" 3 kib ", 3072}, {"10b", 10}}
+	for _, tt := range tests {
+		if got, err := parseSize(tt.in); err != nil || got != tt.want {
+			t.Errorf("parseSize(%q) = %d, %v", tt.in, got, err)
 		}
 	}
 	for _, bad := range []string{"", "-1", "1.5MB", "MB", "9999999999GiB"} {
