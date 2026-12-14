@@ -81,7 +81,7 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 - [x] Custom rules and allowlists in `.gitleakguard.yml`
 - [x] Git history scanning with de-duplication
 - [x] Entropy, placeholder, keyword and inline-allow filtering
-- [ ] SARIF 2.1.0 validated against the schema; JSON report
+- [x] SARIF 2.1.0 validated against the schema; JSON report
 - [ ] GitHub Action and pre-commit hook; used in this repository's CI
 - [ ] GitHub Actions CI (Linux + Windows, `-race`)
 - [ ] GoReleaser release, Docker image

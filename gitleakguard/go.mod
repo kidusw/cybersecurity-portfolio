@@ -3,6 +3,7 @@ module github.com/kidusw/cybersecurity-portfolio/gitleakguard
 go 1.27.1
 
 require (
+	github.com/google/jsonschema-go v0.4.3
 	github.com/spf13/cobra v1.10.2
 	gopkg.in/yaml.v3 v3.0.1
 )

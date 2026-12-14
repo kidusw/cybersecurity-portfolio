@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/report.schema.json",
+  "title": "GitLeakGuard JSON report",
+  "description": "Written by `gitleakguard scan --format json`. Secrets appear only masked. schema_version changes only when a field is removed or changes meaning; new fields may appear in any version.",
+  "type": "object",
+  "required": ["schema_version", "tool", "mode", "root", "findings", "allowed", "summary"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"const": "gitleakguard"},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "mode": {"enum": ["files", "history"], "description": "files: the files on disk; history: the lines each commit added."},
+    "root": {"type": "string", "description": "The path scanned, as given."},
+    "config": {"type": "string", "description": "The settings file used; absent when none was."},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "Credentials that count, most severe first."},
+    "allowed": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "Matches allowed by the config or an inline comment (allowed_by), or judged not to be secrets (filtered_by)."},
+    "summary": {
+      "type": "object",
+      "required": ["findings", "by_severity", "allowed", "filtered", "files", "bytes", "skipped", "warnings", "duration_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "findings": {"$ref": "#/$defs/count"},
+        "by_severity": {
+          "type": "object",
+          "required": ["critical", "high", "medium", "low"],
+          "additionalProperties": false,
+          "properties": {
+            "critical": {"$ref": "#/$defs/count"},
+            "high": {"$ref": "#/$defs/count"},
+            "medium": {"$ref": "#/$defs/count"},
+            "low": {"$ref": "#/$defs/count"}
+          }
+        },
+        "allowed": {"$ref": "#/$defs/count"},
+        "filtered": {"$ref": "#/$defs/count"},
+        "files": {"$ref": "#/$defs/count", "description": "Files scanned; in history mode, file changes."},
+        "commits": {"$ref": "#/$defs/count", "description": "History mode only."},
+        "bytes": {"$ref": "#/$defs/count"},
+        "skipped": {"type": "object", "additionalProperties": {"$ref": "#/$defs/count"}, "description": "Entries passed over, by reason (ignored, excluded, binary, too-large, symlink, special, missing, unreadable)."},
+        "ignore_mode": {"enum": ["git", "gitignore", "none"], "description": "Files mode only: how ignore rules were applied."},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "duration_ms": {"$ref": "#/$defs/count"}
+      }
+    }
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "position": {"type": "integer", "minimum": 1},
+    "finding": {
+      "type": "object",
+      "required": ["rule_id", "description", "severity", "masked", "fingerprint", "location", "entropy"],
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+        "description": {"type": "string"},
+        "severity": {"enum": ["critical", "high", "medium", "low"]},
+        "masked": {"type": "string", "pattern": "^.{0,4}\\*\\*\\*\\*$", "description": "At most the first 4 characters of the secret, then ****."},
+        "fingerprint": {"type": "string", "minLength": 1, "description": "Stable across runs: rule:path:hash for format rules, rule:path:line for generic ones."},
+        "location": {
+          "type": "object",
+          "required": ["path", "start_line", "end_line", "start_column", "end_column"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {"type": "string", "description": "Relative to the scan root, with forward slashes."},
+            "start_line": {"$ref": "#/$defs/position"},
+            "end_line": {"$ref": "#/$defs/position"},
+            "start_column": {"$ref": "#/$defs/position"},
+            "end_column": {"$ref": "#/$defs/position", "description": "The column after the secret. Columns count Unicode code points."}
+          }
+        },
+        "commit": {
+          "type": "object",
+          "description": "History mode: the commit that first added the secret to this file.",
+          "required": ["sha", "author", "email", "date", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "sha": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"},
+            "author": {"type": "string"},
+            "email": {"type": "string"},
+            "date": {"type": "string", "description": "RFC 3339, the author date."},
+            "message": {"type": "string", "description": "First line only."}
+          }
+        },
+        "commits": {"$ref": "#/$defs/position", "description": "History mode: how many commits added this secret to this file."},
+        "entropy": {"type": "number", "minimum": 0, "description": "Shannon entropy of the secret, bits per character."},
+        "allowed_by": {"type": "string"},
+        "filtered_by": {"type": "string"}
+      }
+    }
+  }
+}

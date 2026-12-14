@@ -6,14 +6,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/config"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/detect"
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/report"
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/rules"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/scan"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/source"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/pkg/models"
@@ -35,6 +37,8 @@ type scanFlags struct {
 	allRefs       bool
 	since         string
 	maxCommits    int
+	format        string
+	output        string
 }
 
 func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
@@ -64,13 +68,18 @@ the same file by several commits is reported once, at the commit that first
 added it. A secret that was added and later deleted is still reported: it
 is in the repository's history until the history is rewritten.
 
-Findings go to standard output, one per line, with the secret masked; the
-summary and warnings go to standard error. Exit code 1 means findings.`,
+Findings go to standard output (or --output), one per line, with the
+secret masked; the summary and warnings go to standard error. --format json
+writes a JSON report (docs/report.schema.json) and --format sarif a SARIF
+2.1.0 log for code scanning; allowed and filtered matches are included only
+with --report-allowed (in SARIF, as suppressed results). The exit code is
+the same in every format: 1 means findings.`,
 		Example: `  gitleakguard scan
   gitleakguard scan ./service --exclude 'testdata/**' --exclude '*.min.js'
   gitleakguard scan config/prod.env
   gitleakguard scan --history
-  gitleakguard scan --history --all --since 2026-01-01`,
+  gitleakguard scan --history --all --since 2026-01-01
+  gitleakguard scan --format sarif --output gitleakguard.sarif`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return usageError{fmt.Errorf("scan takes one path, got %d", len(args))}
@@ -84,6 +93,9 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 			}
 			if err := checkHistoryFlags(cmd, f); err != nil {
 				return err
+			}
+			if !slices.Contains(report.Formats, f.format) {
+				return usageError{fmt.Errorf("--format %q: want %s", f.format, strings.Join(report.Formats, ", "))}
 			}
 			size, err := parseSize(f.maxFileSize)
 			if err != nil {
@@ -130,15 +142,15 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 			case err != nil:
 				return err
 			}
-			printFindings(stdout, res.Findings)
-			if f.reportAllowed {
-				printFindings(stdout, res.Allowed)
+			rep := report.New(res, report.Meta{Version: version, Config: cfg.Path})
+			if err := writeReport(stdout, f, rep, cfg.Rules); err != nil {
+				return err
 			}
 			if !f.quiet {
 				if cfg.Path != "" {
 					_, _ = fmt.Fprintf(stderr, "config: %s\n", printable(cfg.Path))
 				}
-				printSummary(stderr, res)
+				report.Summary(stderr, rep)
 			}
 			if len(res.Findings) > 0 {
 				return errFindings
@@ -152,6 +164,8 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 	fl.BoolVar(&f.noGitIgnore, "no-git-ignore", false, "scan files that .gitignore excludes too")
 	fl.BoolVar(&f.noGit, "no-git", false, "do not run git; apply .gitignore files directly")
 	fl.BoolVarP(&f.quiet, "quiet", "q", false, "print findings only, no summary")
+	fl.StringVarP(&f.format, "format", "f", "text", "output `format`: text, json or sarif")
+	fl.StringVarP(&f.output, "output", "o", "", "write findings to this `file` instead of standard output")
 	fl.StringVarP(&f.config, "config", "c", "", "read settings from this `file` instead of PATH/.gitleakguard.yml")
 	fl.BoolVar(&f.noConfig, "no-config", false, "ignore .gitleakguard.yml: built-in rules, no allowlist")
 	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list allowed and filtered matches, with the reason")
@@ -192,27 +206,32 @@ func checkHistoryFlags(cmd *cobra.Command, f scanFlags) error {
 	return nil
 }
 
-// printFindings writes one line per finding: location, severity, rule,
-// masked secret, and for an allowed finding the reason.
-func printFindings(w io.Writer, fs []models.Finding) {
-	for _, f := range fs {
-		allowed := ""
-		switch {
-		case f.AllowedBy != "":
-			allowed = "  allowed: " + printable(f.AllowedBy)
-		case f.FilteredBy != "":
-			allowed = "  filtered: " + printable(f.FilteredBy)
+// writeReport writes the findings in the chosen format, to --output or w.
+func writeReport(w io.Writer, f scanFlags, rep models.Report, ruleSet []*rules.Rule) (err error) {
+	if f.output != "" {
+		file, openErr := os.OpenFile(f.output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the user names the output file
+		if openErr != nil {
+			return fmt.Errorf("--output: %w", openErr)
 		}
-		commit := ""
-		if f.Commit != nil {
-			commit = fmt.Sprintf("  commit %.12s %s", f.Commit.SHA, f.Commit.Date.Format("2006-01-02"))
-			if f.Commits > 1 {
-				commit += fmt.Sprintf(" (+%d later)", f.Commits-1)
+		defer func() {
+			if cerr := file.Close(); err == nil && cerr != nil {
+				err = fmt.Errorf("--output: %w", cerr)
 			}
-		}
-		_, _ = fmt.Fprintf(w, "%s:%d:%d  %-8s  %-24s  %s%s%s\n", printable(f.Location.Path),
-			f.Location.StartLine, f.Location.StartColumn, f.Severity, f.RuleID, f.Masked, commit, allowed)
+		}()
+		w = file
 	}
+	switch f.format {
+	case "json":
+		err = report.JSON(w, rep)
+	case "sarif":
+		err = report.SARIF(w, rep, ruleSet, f.reportAllowed)
+	default:
+		err = report.Text(w, rep, f.reportAllowed)
+	}
+	if err != nil {
+		return fmt.Errorf("writing the report: %w", err)
+	}
+	return nil
 }
 
 // loadConfig finds and loads the settings for a scan of root. Config errors
@@ -246,87 +265,8 @@ func loadConfig(root string, f scanFlags) (*config.Config, error) {
 	return cfg, nil
 }
 
-func printSummary(w io.Writer, res scan.Result) {
-	counts := map[models.Severity]int{}
-	for _, f := range res.Findings {
-		counts[f.Severity]++
-	}
-	var parts []string
-	for _, s := range models.Severities {
-		if counts[s] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", counts[s], s))
-		}
-	}
-	found := plural(len(res.Findings), "finding")
-	if len(parts) > 0 {
-		found += " (" + strings.Join(parts, ", ") + ")"
-	}
-	allowed := ""
-	var byConfig, filtered int
-	for _, a := range res.Allowed {
-		if a.FilteredBy != "" {
-			filtered++
-		} else {
-			byConfig++
-		}
-	}
-	if byConfig > 0 {
-		allowed += fmt.Sprintf("; %d allowed", byConfig)
-	}
-	if filtered > 0 {
-		allowed += fmt.Sprintf("; %d filtered as not secrets", filtered)
-	}
-	if res.Stats.IgnoreMode == source.IgnoreHistory {
-		_, _ = fmt.Fprintf(w, "%s in %s (%s, %s added), %s%s\n", found, plural(res.Stats.Commits, "commit"),
-			plural(res.Stats.Files, "file change"), humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), allowed)
-	} else {
-		_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s%s\n", found, plural(res.Stats.Files, "file"),
-			humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), res.Stats.IgnoreMode, allowed)
-	}
-	if len(res.Stats.Skipped) > 0 {
-		var skipped []string
-		for _, reason := range []string{source.SkipIgnored, source.SkipExcluded, source.SkipBinary,
-			source.SkipTooLarge, source.SkipSymlink, source.SkipSpecial, source.SkipMissing, source.SkipError} {
-			if n := res.Stats.Skipped[reason]; n > 0 {
-				skipped = append(skipped, fmt.Sprintf("%d %s", n, reason))
-			}
-		}
-		_, _ = fmt.Fprintf(w, "skipped: %s\n", strings.Join(skipped, ", "))
-	}
-	for _, warn := range res.Stats.Warnings {
-		_, _ = fmt.Fprintln(w, "warning:", printable(warn))
-	}
-}
-
-// printable replaces control characters, so a hostile file name cannot
-// send escape sequences to the terminal.
-func printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return '?'
-		}
-		return r
-	}, s)
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return strconv.Itoa(n) + " " + word + "s"
-}
-
-func humanBytes(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	}
-	return plural(int(n), "byte")
-}
+// printable replaces control and bidirectional formatting characters.
+func printable(s string) string { return report.Printable(s) }
 
 // parseSize reads "1048576", "512KB", "1MiB", "2mb".
 func parseSize(s string) (int64, error) {

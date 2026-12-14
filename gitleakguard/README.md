@@ -2,7 +2,7 @@
 
 Secret scanner, written in Go. GitLeakGuard finds exposed credentials (API keys, tokens, private keys, passwords in connection strings) in files and in Git history, masks them in every output, and fails CI with SARIF results that GitHub code scanning shows in the Security tab.
 
-> **Status: in development (milestone 5: false-positive filters).** SARIF output and the GitHub Action are the next milestones. The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 6: JSON and SARIF output).** The GitHub Action and releases are the next milestone. The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
 
 ## Usage
 
@@ -11,6 +11,8 @@ gitleakguard scan                       # the current directory
 gitleakguard scan .\service --exclude 'testdata/**'
 gitleakguard scan --history            # every commit reachable from HEAD
 gitleakguard scan --history --all --since 2026-01-01
+gitleakguard scan -f sarif -o results.sarif   # for GitHub code scanning
+gitleakguard scan -f json | jq '.findings[].location'
 gitleakguard rules                      # list the detection rules
 ```
 
@@ -25,7 +27,7 @@ src/app.py:7:37  high      connection-string         lnqr****
 17 findings (9 critical, 4 high, 4 medium) in 13 files (5.3 KiB), 4ms, ignore rules: gitignore; 7 filtered as not secrets
 ```
 
-Findings go to standard output and the summary to standard error. Exit codes: 0 nothing found, 1 findings, 2 bad usage, 3 scan error.
+Findings go to standard output (or `--output FILE`) and the summary to standard error. `--format json` writes a versioned report described by [docs/report.schema.json](docs/report.schema.json); `--format sarif` writes SARIF 2.1.0, which GitHub code scanning shows as alerts with the rule's severity, tracked across runs by fingerprint. Exit codes, in every format: 0 nothing found, 1 findings, 2 bad usage, 3 scan error.
 
 Inside a Git work tree the files scanned are the ones git lists (tracked, plus untracked files that are not ignored). `--no-git-ignore` scans ignored files too; `--max-file-size` (default 1 MiB) and binary detection skip the rest. The 13 built-in rules (AWS, GitHub, GitLab, Slack, Stripe, Google, private keys including PuTTY, JWTs, passwords in connection URLs and in assignments) are listed in [docs/rules.md](docs/rules.md).
 

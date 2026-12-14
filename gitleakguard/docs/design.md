@@ -103,9 +103,24 @@ On the generated corpus (17 secrets, 22 look-alikes) the scan reports 17 finding
 
 ## Output and exit codes
 
-- **Text** (default): one block per finding, most severe first: rule, masked secret, `path:line`, and for history findings the commit, author and date.
-- **JSON:** the `Report` model with `schema_version`.
-- **SARIF 2.1.0:** `tool.driver.rules` from the rules that ran, one `result` per finding with `ruleId`, `level` (error for critical/high, warning for medium, note for low), a physical location (repository-relative URI, region with line and columns), the masked secret in the message, and `partialFingerprints`. Validated against the official schema in tests.
+`--format` picks the format and `--output FILE` the destination (standard output by default). The summary and warnings always go to standard error, so a report piped to another program is never mixed with them, and the exit code is the same in every format. Allowed and filtered matches are left out unless `--report-allowed` is given. All three are written by `internal/report` from one model, so they cannot disagree, and a test renders every format for the corpus (files and history, with and without allowed matches) and fails if any output contains a secret or its last eight characters.
+
+- **Text** (default): one line per finding, most severe first: `path:line:column`, severity, rule, masked secret, for history findings the commit and date, and for an allowed or filtered match the reason. Control and bidirectional formatting characters in paths and reasons are replaced with `?`, so a file name cannot send escape sequences to the terminal or display as a different name (U+202E reverses the text after it).
+- **JSON:** the `Report` model (`pkg/models`), described by [report.schema.json](report.schema.json) (JSON Schema 2020-12). `schema_version` is 1; it changes only when a field is removed or changes meaning, so new fields can be added without breaking readers. Every object in the schema forbids unknown properties, and a test validates real reports against it, so the code and the schema cannot drift apart.
+- **SARIF 2.1.0**, for GitHub code scanning and other SARIF viewers. One run:
+
+| SARIF | From |
+|---|---|
+| `tool.driver` | name, version, `semanticVersion` (release builds), information URI |
+| `tool.driver.rules[]` | every rule that ran, built-in and custom: `id`, a PascalCase `name`, descriptions, help text (rotate first, then remove; how to allow), `helpUri` (built-in rules), `defaultConfiguration.level`, and `properties`: `tags`, `precision` (high for format rules, medium for generic ones) and GitHub's `security-severity` (critical 9.5, high 8.0, medium 5.5, low 3.0) |
+| `results[]` | `ruleId` and `ruleIndex`; `level` error for critical and high, warning for medium, note for low; a message with the masked secret; one physical location: the path as a relative URI (percent-encoded, forward slashes) against `%SRCROOT%`, and the region with start and end line and column |
+| `partialFingerprints` | `gitleakguard/v1`: the finding's fingerprint. GitHub matches alerts across runs by it, so a format-rule finding keeps its alert when lines move above it |
+| `columnKind` | `unicodeCodePoints`: columns count characters, not SARIF's default UTF-16 code units |
+| result `properties` | severity, entropy; for history findings the commit SHA, date, author name and the number of commits that added it (no email address) |
+| `suppressions` | with `--report-allowed` only: `inSource` for an inline comment, `external` for the config or a filter, with the reason as justification |
+| `invocations[].toolExecutionNotifications` | scan warnings |
+
+Tests validate the SARIF for the corpus (files and history, with and without suppressed results) against the official SARIF 2.1.0 schema from OASIS (errata 01), vendored unchanged in `internal/report/testdata/` and pinned by SHA-256. The schema is written in JSON Schema draft-04, and the validator (`github.com/google/jsonschema-go`, used by tests only) reads draft-07 and later, so the test translates the two root keywords that differ (`$schema`, and `id` to `$id`); another test walks the schema and fails if it ever uses a keyword whose meaning changed between the drafts, and a negative test checks that the validator rejects an invalid level and a zero line. The SARIF for the generated corpus is also a golden file (`internal/report/testdata/corpus.sarif`); a change to the output shows up as a diff in review. A history finding's location is the file as it was in that commit, which may no longer exist; the message says so, and its properties carry the commit.
 
 | Code | Meaning |
 |---|---|

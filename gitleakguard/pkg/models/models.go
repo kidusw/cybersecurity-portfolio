@@ -87,3 +87,44 @@ type Finding struct {
 	// serialised or printed.
 	Key string `json:"-"`
 }
+
+// ReportSchemaVersion is the version of the JSON report format
+// (docs/report.schema.json). It changes only when a field is removed or
+// changes meaning; new fields keep the version.
+const ReportSchemaVersion = 1
+
+// Report is the JSON report: everything a scan found, with secrets masked.
+type Report struct {
+	SchemaVersion int    `json:"schema_version"`
+	Tool          Tool   `json:"tool"`
+	Mode          string `json:"mode"` // "files" or "history"
+	Root          string `json:"root"`
+	Config        string `json:"config,omitempty"` // the settings file used, if any
+	// Findings are the credentials that count, most severe first.
+	Findings []Finding `json:"findings"`
+	// Allowed holds matches an allowlist entry or inline comment allowed
+	// (AllowedBy set) or a filter judged not to be secrets (FilteredBy set).
+	Allowed []Finding `json:"allowed"`
+	Summary Summary   `json:"summary"`
+}
+
+// Tool names the program that wrote a report.
+type Tool struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Summary counts what a scan covered and found.
+type Summary struct {
+	Findings   int              `json:"findings"`
+	BySeverity map[Severity]int `json:"by_severity"`
+	Allowed    int              `json:"allowed"`  // by the config or an inline comment
+	Filtered   int              `json:"filtered"` // judged not to be secrets
+	Files      int              `json:"files"`    // files scanned; for history, file changes
+	Commits    int              `json:"commits,omitempty"`
+	Bytes      int64            `json:"bytes"`
+	Skipped    map[string]int   `json:"skipped"`
+	IgnoreMode string           `json:"ignore_mode,omitempty"`
+	Warnings   []string         `json:"warnings"`
+	DurationMS int64            `json:"duration_ms"`
+}

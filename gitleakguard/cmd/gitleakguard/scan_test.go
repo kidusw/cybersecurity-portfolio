@@ -110,17 +110,6 @@ func TestParseSize(t *testing.T) {
 	}
 }
 
-func TestPrintableAndHumanBytes(t *testing.T) {
-	if got := printable("a\x1b[31mb\nc"); got != "a?[31mb?c" {
-		t.Errorf("printable: %q", got)
-	}
-	for n, want := range map[int64]string{1: "1 byte", 900: "900 bytes", 2048: "2.0 KiB", 3 << 20: "3.0 MiB", 5 << 30: "5.0 GiB"} {
-		if got := humanBytes(n); got != want {
-			t.Errorf("humanBytes(%d) = %q", n, got)
-		}
-	}
-}
-
 func TestRulesCommand(t *testing.T) {
 	code, out, _ := runCLI(t, "rules")
 	if code != exitOK || !strings.HasPrefix(out, "ID ") || !strings.Contains(out, "github-pat") {
