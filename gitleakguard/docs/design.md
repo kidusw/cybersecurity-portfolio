@@ -63,13 +63,25 @@ A rule is: ID (`aws-access-key-id`), description, severity, Go regex, which capt
 
 ## False-positive filtering
 
-Each filter is a separate function with its own table of cases, and every suppressed candidate records which filter dropped it (`--report-allowed` shows them), so the numbers can be checked:
+Filters run in the detector, after a rule matches and before the allowlist (`internal/filter`). Each is a separate function with its own table of cases. A dropped candidate is not thrown away: it is kept with `filtered_by` naming the filter and the reason (`placeholder: contains "changeme"`), counted in the summary (`7 filtered as not secrets`), listed by `--report-allowed`, and reported again by `--no-filters`, so the filters can be audited.
 
-- **Entropy.** Shannon entropy of the secret in bits per character, H = −Σ pᵢ log₂ pᵢ. Generic rules (`password = ...`, `api_key: ...`) require a minimum (about 3.0 for mixed-case alphanumerics, tuned on the corpus); format rules with a fixed prefix and checksum (GitHub, Slack) do not need one.
-- **Placeholders.** `xxxx`, `****`, `changeme`, `example`, `dummy`, `your-api-key`, `<...>`, `${VAR}`, `{{ var }}`, `%(var)s`, one character repeated, sequential runs (`abcdef`, `123456`). AWS's published example keys are placeholders.
-- **Keyword context.** Generic rules only fire when the name around the value says it is a secret (`password`, `secret`, `token`, `api_key`), not on any long string.
-- **Inline allow.** A line containing `gitleakguard:allow` (in any comment syntax) is not reported. The finding is still counted as allowed, so a scan can show how many were waved through.
-- **Allowlists** from the config file: by path glob, by regex on the secret, by rule ID, by fingerprint.
+The rule for every filter: **dropping a real secret is worse than reporting a false one.** A false positive costs a reviewer a minute; a false negative is a leaked credential nobody looks at. So each filter needs a strong signal, not a hint, and a property test feeds every filter 70,000 random values in real token shapes (GitHub, AWS, Slack, base64, generated passwords, and values full of `< > $ { } ( ) % + /`) and fails if any is dropped. Run over twelve seeds (840,000 values) while tuning, it rejected four first drafts:
+
+- A placeholder word list matched case-insensitively (`xxxx`, `dummy`) dropped random tokens that spelled the word by chance (`c5PdummY1O`, `xXxX`). Words now count only at a word start and in one case (`dummy`, `DUMMY`, `Dummy`, `myDummy`), and `xxxx` left the list: the repeated-character check covers `xxxxxxxx` placeholders.
+- Template detection by single characters (`<`, `%s`) dropped random passwords; a template must now be the whole value (`<your-key>`, `${VAR}`, `{{ .x }}`, `%(name)s`).
+- "Starts with `+`" as a sign of code dropped one base64 secret in 64.
+- A repeated-pattern check dropped `hunter2hunter2`, which is a real (weak) password. It was removed rather than tuned.
+
+The filters:
+
+- **Placeholder** (every rule). The word `example` (AWS's published sample keys end in `EXAMPLE`), a whole-value template, and one character making up half the value (`ghp_xxxx...`, `********`). Format rules stop there: their values are long and random, and a word list would drop a real token now and then. Generic rules also drop placeholder words (`changeme`, `your_`, `_here`, `dummy`, `redacted`, `placeholder`, ...), whole-value dummies (`password`, `P@ssw0rd`, `12345678`) and keyboard or counting runs (`qwerty`, `abcdefgh`).
+- **Entropy** (rules with a minimum). Shannon entropy of the secret in bits per character, H = −Σ pᵢ log₂ pᵢ. Only `generic-secret` sets one, 2.0: it drops `aabbaabbcc` (1.5) and keeps `Lab9Lab9Lab9Lab9` (2.0) and `hunter2hunter2` (2.8), which are weak passwords but passwords. Format rules need no minimum (a prefix and a fixed length already say what the value is). Custom rules can set `entropy:`.
+- **Identifier** (generic rules). The value is the variable's own name (`credential=credential`; `AWSSecretAccessKey = "aws-secret-access-key"` after removing case and punctuation), or a fragment of string concatenation (`"TOKEN="+token+"\n"` makes the quotes look like a quoted value, `+token+`). The fragment must be the whole value: `+`, a name starting in lowercase with no digits, then `+` or `(`. A value made of words is kept: `my-super-secret-key` is a weak secret, not a name.
+- **Keyword context** is part of the generic rules' patterns, not a separate filter: they only fire when the name before the value contains a secret word (`password`, `secret`, `token`, `key`, `credential`), and never on a value starting with `$`, `<` or `{` (an environment variable or template).
+- **Inline allow.** A match is allowed when any line it spans contains `gitleakguard:allow` (any comment syntax; for a private key, the `BEGIN` line or the line after the closing quote counts). It applies with `--no-filters` too, and in history scans to the line as committed: reported and allowed copies of a secret are de-duplicated apart, so a secret first committed with the comment and later re-added without it is still reported.
+- **Allowlists** from the config file, by path, rule, secret pattern or fingerprint (Configuration below). They are checked last, so a filtered candidate is reported as filtered, not as allowed.
+
+On the generated corpus (17 secrets, 22 look-alikes) the scan reports 17 findings, all real: precision 1.00 and recall 1.00 (`TestCorpusPrecisionAndRecall`). Seven look-alikes match a pattern and are filtered; the other 15 never match. On this repository the file scan and the full history scan both report nothing; the filters drop 16 matches in the files (rule-ID constants, test values, code fragments) and the config allows the WebGuard lab password and one test value committed before inline comments existed. The corpus was written alongside the rules, so these numbers show the filters do what they are designed to do; they are not an estimate of precision on code in general. Milestone 7 measures a larger public repository.
 
 ## Configuration
 

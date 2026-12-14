@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/allow"
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/filter"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/mask"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/rules"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/pkg/models"
@@ -21,8 +22,9 @@ import (
 
 // Detector applies a compiled rule set. It is safe for concurrent use.
 type Detector struct {
-	rules []*rules.Rule
-	allow *allow.List
+	rules     []*rules.Rule
+	allow     *allow.List
+	noFilters bool
 }
 
 // New returns a detector for the given compiled rules.
@@ -31,16 +33,24 @@ func New(rs []*rules.Rule) *Detector { return &Detector{rules: rs} }
 // WithAllowlist returns a detector that marks findings the list allows
 // (Finding.AllowedBy) instead of dropping them, so they can be counted.
 func (d *Detector) WithAllowlist(l *allow.List) *Detector {
-	return &Detector{rules: d.rules, allow: l}
+	return &Detector{rules: d.rules, allow: l, noFilters: d.noFilters}
+}
+
+// WithoutFilters returns a detector that reports candidates the
+// false-positive filters would drop (for audits). Inline allow comments
+// and the allowlist still apply.
+func (d *Detector) WithoutFilters() *Detector {
+	return &Detector{rules: d.rules, allow: d.allow, noFilters: true}
 }
 
 // Rules returns the detector's rules.
 func (d *Detector) Rules() []*rules.Rule { return d.rules }
 
 type candidate struct {
-	rule       *rules.Rule
-	start, end int // byte offsets of the secret in the text
-	secret     string
+	rule                 *rules.Rule
+	start, end           int // byte offsets of the secret in the text
+	matchStart, matchEnd int // byte offsets of the whole match
+	secret, name         string
 }
 
 // Scan returns the findings in text, which came from path (relative, with
@@ -56,8 +66,12 @@ func (d *Detector) ScanAt(path, text string, firstLine int) []models.Finding {
 	add := func(r *rules.Rule, chunk string, offset int) {
 		for _, m := range r.Regexp().FindAllStringSubmatchIndex(chunk, -1) {
 			if start, end, ok := r.SecretSpan(m); ok {
-				cands = append(cands, candidate{rule: r, start: offset + start, end: offset + end,
-					secret: chunk[start:end]})
+				c := candidate{rule: r, start: offset + start, end: offset + end,
+					matchStart: offset + m[0], matchEnd: offset + m[1], secret: chunk[start:end]}
+				if ns, ne, ok := r.NameSpan(m); ok {
+					c.name = chunk[ns:ne]
+				}
+				cands = append(cands, c)
 			}
 		}
 	}
@@ -88,7 +102,16 @@ func (d *Detector) ScanAt(path, text string, firstLine int) []models.Finding {
 		loc.StartLine += firstLine - 1
 		loc.EndLine += firstLine - 1
 		fp := Fingerprint(c.rule, path, loc.StartLine, c.secret)
-		reason, _ := d.allow.Match(c.rule.ID, path, c.secret, fp)
+		var reason, filtered string
+		switch {
+		case filter.HasInlineAllow(matchLines(text, lines, c.matchStart, c.matchEnd)):
+			reason = "inline " + filter.InlineAllow + " comment"
+		case !d.noFilters:
+			filtered, _ = filter.Check(filter.Candidate{Rule: c.rule, Secret: c.secret, Name: c.name})
+		}
+		if reason == "" && filtered == "" {
+			reason, _ = d.allow.Match(c.rule.ID, path, c.secret, fp)
+		}
 		findings = append(findings, models.Finding{
 			RuleID:      c.rule.ID,
 			Description: c.rule.Description,
@@ -96,8 +119,9 @@ func (d *Detector) ScanAt(path, text string, firstLine int) []models.Finding {
 			Masked:      mask.Secret(c.secret),
 			Fingerprint: fp,
 			Location:    loc,
-			Entropy:     math.Round(Entropy(c.secret)*1000) / 1000,
+			Entropy:     math.Round(filter.Entropy(c.secret)*1000) / 1000,
 			AllowedBy:   reason,
+			FilteredBy:  filtered,
 			Key:         dedupKey(c.rule.ID, path, c.secret),
 		})
 	}
@@ -168,22 +192,14 @@ func dedupKey(ruleID, path, secret string) string {
 	return ruleID + "\x00" + path + "\x00" + hex.EncodeToString(sum[:])
 }
 
-// Entropy is the Shannon entropy of s in bits per character.
-func Entropy(s string) float64 {
-	n := utf8.RuneCountInString(s)
-	if n == 0 {
-		return 0
+// matchLines returns the full lines a match spans.
+func matchLines(text string, starts []int, from, to int) string {
+	first := starts[lineOf(starts, from)]
+	last := len(text)
+	if i := lineOf(starts, max(to-1, from)) + 1; i < len(starts) {
+		last = starts[i]
 	}
-	counts := map[rune]int{}
-	for _, r := range s {
-		counts[r]++
-	}
-	h := 0.0
-	for _, c := range counts {
-		p := float64(c) / float64(n)
-		h -= p * math.Log2(p)
-	}
-	return h
+	return text[first:last]
 }
 
 // asciiLower lowercases ASCII letters only, so byte offsets are unchanged.

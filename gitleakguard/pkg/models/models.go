@@ -76,6 +76,9 @@ type Finding struct {
 	// AllowedBy is the reason an allowlist entry gave for waving the
 	// finding through; empty for a finding that counts.
 	AllowedBy string `json:"allowed_by,omitempty"`
+	// FilteredBy names the false-positive filter that judged the match not
+	// to be a secret, and why; empty for a finding that counts.
+	FilteredBy string `json:"filtered_by,omitempty"`
 	// Commits is, for a history finding, how many commits added this
 	// secret to this file: the commit named in Commit, plus later re-adds.
 	Commits int `json:"commits,omitempty"`

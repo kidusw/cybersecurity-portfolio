@@ -298,3 +298,39 @@ func TestHistoryErrors(t *testing.T) {
 		t.Error("bad exclude accepted")
 	}
 }
+
+// TestInlineAllowBelongsToTheCommittedLine checks that an allow comment
+// covers only the commits whose added line carries it: a secret re-added
+// later without the comment is reported, in either order.
+func TestInlineAllowBelongsToTheCommittedLine(t *testing.T) {
+	r := newRepo(t)
+	r.write("a.go", `const k = "`+awsKey+`" // gitleakguard:allow fixture`+"\n")
+	allowedAt := r.commit("fixture with allow")
+	r.write("a.go", `const k = "`+awsKey+`"`+"\n")
+	reportedAt := r.commit("comment dropped")
+	r.write("b.env", "KEY="+awsKey2+"\n")
+	laterReported := r.commit("b")
+	r.write("b.env", "KEY="+awsKey2+" # gitleakguard:allow\n")
+	r.commit("b allowed later")
+
+	res := r.scan(source.HistoryOptions{})
+	if len(res.Findings) != 2 || len(res.Allowed) != 2 {
+		t.Fatalf("findings %+v\nallowed %+v", res.Findings, res.Allowed)
+	}
+	for _, c := range []struct {
+		got  models.Finding
+		path string
+		sha  string
+	}{
+		{res.Findings[0], "a.go", reportedAt},
+		{res.Findings[1], "b.env", laterReported},
+		{res.Allowed[0], "a.go", allowedAt},
+	} {
+		if c.got.Location.Path != c.path || c.got.Commit.SHA != c.sha {
+			t.Errorf("%s at %s, want %s at %s", c.got.Location.Path, c.got.Commit.SHA, c.path, c.sha)
+		}
+	}
+	if res.Allowed[0].AllowedBy != "inline gitleakguard:allow comment" {
+		t.Errorf("%+v", res.Allowed[0])
+	}
+}

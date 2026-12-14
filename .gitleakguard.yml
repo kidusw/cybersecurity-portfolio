@@ -7,3 +7,7 @@ allow:
       weak password is the finding WebGuard's own tests expect to detect.
     paths: ["webguard/lab/weak-site/"]
     rules: [generic-secret]
+  - reason: >-
+      A made-up test value for the masking tests, committed before inline
+      gitleakguard:allow comments existed; the file now carries one.
+    fingerprints: ["generic-secret:gitleakguard/internal/mask/mask_test.go:62"]

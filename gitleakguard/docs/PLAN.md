@@ -67,6 +67,8 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 
 - Speed: to be measured at milestones 2 and 4 (files per second, commits per second) on this repository and a larger public one.
 - Pattern matching finds credentials with a recognisable shape or context. A password with no telling name around it is not findable by any scanner of this kind; the README will say so.
+- Filters judge one value at a time, so they trade a little recall for precision by design: a real secret that is literally `changeme`, the variable's own name, or one character repeated is not reported. A property test (840,000 random values in real token shapes) found no other value a filter drops; `--no-filters` shows everything the patterns match.
+- Precision and recall are 1.00 on the generated corpus (17 secrets, 22 look-alikes), which was written alongside the rules; a public repository is measured at milestone 7.
 - History scanning reads what git can reach from the given refs; secrets in unreachable objects (after a rebase, before garbage collection), stashes and commit messages are not scanned. UTF-16 files are binary to git, so their history is not scanned (the file scan decodes them).
 - Speed, measured at milestone 4 on this repository (33 commits, 497 file changes, 1.9 MiB added): `scan --history` 0.6 s, `scan` 0.2 s for 287 files. A larger public repository is benchmarked at milestone 7.
 
@@ -78,7 +80,7 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 - [x] Built-in rules with positive and look-alike tests
 - [x] Custom rules and allowlists in `.gitleakguard.yml`
 - [x] Git history scanning with de-duplication
-- [ ] Entropy, placeholder, keyword and inline-allow filtering
+- [x] Entropy, placeholder, keyword and inline-allow filtering
 - [ ] SARIF 2.1.0 validated against the schema; JSON report
 - [ ] GitHub Action and pre-commit hook; used in this repository's CI
 - [ ] GitHub Actions CI (Linux + Windows, `-race`)

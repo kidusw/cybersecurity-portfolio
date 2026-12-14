@@ -19,6 +19,10 @@ import (
 // SecretGroup is the capture group name that marks the secret in a pattern.
 const SecretGroup = "secret"
 
+// NameGroup optionally marks the name a secret is assigned to
+// (`db_password` in `db_password = "..."`), for the identifier filter.
+const NameGroup = "name"
+
 // Rule is one kind of credential.
 type Rule struct {
 	ID          string
@@ -35,10 +39,14 @@ type Rule struct {
 	// MultiLine rules run over the whole text; the others run only on the
 	// lines that contain one of their keywords, which is much faster.
 	MultiLine bool
-	Tags      []string
+	// MinEntropy is the lowest Shannon entropy, in bits per character, a
+	// secret must have; 0 means no minimum (docs/design.md, filtering).
+	MinEntropy float64
+	Tags       []string
 
 	re     *regexp.Regexp
 	groups []int // indexes of the "secret" groups
+	names  []int // indexes of the "name" groups
 }
 
 // Compile validates the rule and prepares its regex.
@@ -53,6 +61,9 @@ func (r *Rule) Compile() error {
 	if r.Severity.Rank() == len(models.Severities) {
 		errs = append(errs, fmt.Errorf("unknown severity %q", r.Severity))
 	}
+	if r.MinEntropy < 0 || r.MinEntropy > 8 {
+		errs = append(errs, fmt.Errorf("entropy %v must be between 0 and 8 bits per character", r.MinEntropy))
+	}
 	if len(r.Keywords) == 0 {
 		errs = append(errs, errors.New("no keywords: every rule needs at least one literal to prefilter on"))
 	}
@@ -66,10 +77,13 @@ func (r *Rule) Compile() error {
 	if err != nil {
 		errs = append(errs, fmt.Errorf("pattern: %w", err))
 	} else {
-		r.re, r.groups = re, nil
+		r.re, r.groups, r.names = re, nil, nil
 		for i, name := range re.SubexpNames() {
-			if name == SecretGroup {
+			switch name {
+			case SecretGroup:
 				r.groups = append(r.groups, i)
+			case NameGroup:
+				r.names = append(r.names, i)
 			}
 		}
 		if len(r.groups) == 0 {
@@ -89,6 +103,17 @@ func (r *Rule) Regexp() *regexp.Regexp { return r.re }
 // FindAllStringSubmatchIndex, or ok=false if no secret group took part.
 func (r *Rule) SecretSpan(m []int) (start, end int, ok bool) {
 	for _, g := range r.groups {
+		if m[2*g] >= 0 && m[2*g+1] > m[2*g] {
+			return m[2*g], m[2*g+1], true
+		}
+	}
+	return 0, 0, false
+}
+
+// NameSpan returns the byte offsets of the name group in a match, if the
+// pattern has one and it took part.
+func (r *Rule) NameSpan(m []int) (start, end int, ok bool) {
+	for _, g := range r.names {
 		if m[2*g] >= 0 && m[2*g+1] > m[2*g] {
 			return m[2*g], m[2*g+1], true
 		}

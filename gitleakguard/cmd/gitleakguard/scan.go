@@ -29,6 +29,7 @@ type scanFlags struct {
 	config        string
 	noConfig      bool
 	reportAllowed bool
+	noFilters     bool
 	history       bool
 	branches      []string
 	allRefs       bool
@@ -46,6 +47,11 @@ func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
 Inside a Git work tree, the files scanned are the ones git lists: tracked
 files and untracked files that are not ignored. Elsewhere, .gitignore files
 are applied by GitLeakGuard itself.
+
+Matches that look like placeholders (changeme, AWS's EXAMPLE keys,
+${VAR}), have too little entropy, or are names or code rather than values
+are filtered out and counted; --no-filters reports them. A line containing
+gitleakguard:allow is never reported.
 
 Settings come from .gitleakguard.yml in the scanned directory, or the file
 given with --config: custom rules, disabled or overridden built-in rules,
@@ -88,6 +94,9 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 				return err
 			}
 			det := detect.New(cfg.Rules).WithAllowlist(cfg.Allow)
+			if f.noFilters {
+				det = det.WithoutFilters()
+			}
 			var res scan.Result
 			if f.history {
 				res, err = scan.History(cmd.Context(), root, det, scan.HistoryOptions{
@@ -145,7 +154,8 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 	fl.BoolVarP(&f.quiet, "quiet", "q", false, "print findings only, no summary")
 	fl.StringVarP(&f.config, "config", "c", "", "read settings from this `file` instead of PATH/.gitleakguard.yml")
 	fl.BoolVar(&f.noConfig, "no-config", false, "ignore .gitleakguard.yml: built-in rules, no allowlist")
-	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list findings an allowlist entry waved through, with the reason")
+	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list allowed and filtered matches, with the reason")
+	fl.BoolVar(&f.noFilters, "no-filters", false, "report matches the false-positive filters would drop (placeholders, low entropy, names)")
 	fl.BoolVar(&f.history, "history", false, "scan the lines each commit added, instead of the files on disk")
 	fl.StringArrayVar(&f.branches, "branch", nil, "with --history: scan from this branch, tag or commit (repeatable; default HEAD)")
 	fl.BoolVar(&f.allRefs, "all", false, "with --history: scan from every branch, tag and remote ref")
@@ -187,8 +197,11 @@ func checkHistoryFlags(cmd *cobra.Command, f scanFlags) error {
 func printFindings(w io.Writer, fs []models.Finding) {
 	for _, f := range fs {
 		allowed := ""
-		if f.AllowedBy != "" {
+		switch {
+		case f.AllowedBy != "":
 			allowed = "  allowed: " + printable(f.AllowedBy)
+		case f.FilteredBy != "":
+			allowed = "  filtered: " + printable(f.FilteredBy)
 		}
 		commit := ""
 		if f.Commit != nil {
@@ -249,8 +262,19 @@ func printSummary(w io.Writer, res scan.Result) {
 		found += " (" + strings.Join(parts, ", ") + ")"
 	}
 	allowed := ""
-	if len(res.Allowed) > 0 {
-		allowed = fmt.Sprintf("; %d allowed by the config", len(res.Allowed))
+	var byConfig, filtered int
+	for _, a := range res.Allowed {
+		if a.FilteredBy != "" {
+			filtered++
+		} else {
+			byConfig++
+		}
+	}
+	if byConfig > 0 {
+		allowed += fmt.Sprintf("; %d allowed", byConfig)
+	}
+	if filtered > 0 {
+		allowed += fmt.Sprintf("; %d filtered as not secrets", filtered)
 	}
 	if res.Stats.IgnoreMode == source.IgnoreHistory {
 		_, _ = fmt.Fprintf(w, "%s in %s (%s, %s added), %s%s\n", found, plural(res.Stats.Commits, "commit"),

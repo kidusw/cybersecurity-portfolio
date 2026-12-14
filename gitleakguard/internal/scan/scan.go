@@ -23,7 +23,7 @@ type Options struct {
 type Result struct {
 	Root     string           `json:"root"`
 	Findings []models.Finding `json:"findings"`
-	Allowed  []models.Finding `json:"allowed"` // findings an allowlist entry waved through
+	Allowed  []models.Finding `json:"allowed"` // findings allowed (config, inline comment) or filtered as not secrets
 	Stats    source.Stats     `json:"stats"`
 	Duration time.Duration    `json:"duration_ns"`
 }
@@ -88,7 +88,7 @@ func Dir(ctx context.Context, root string, det *detect.Detector, opts Options) (
 			res.Stats.Skip(o.skip)
 		default:
 			for _, f := range o.findings {
-				if f.AllowedBy != "" {
+				if f.AllowedBy != "" || f.FilteredBy != "" {
 					res.Allowed = append(res.Allowed, f)
 				} else {
 					res.Findings = append(res.Findings, f)

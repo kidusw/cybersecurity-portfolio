@@ -3,7 +3,6 @@ package detect
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +32,17 @@ func scanCorpus(t *testing.T) (corpus.Corpus, []models.Finding) {
 	return c, all
 }
 
+// counted keeps the findings that count: not filtered, not allowed.
+func counted(fs []models.Finding) []models.Finding {
+	var out []models.Finding
+	for _, f := range fs {
+		if f.FilteredBy == "" && f.AllowedBy == "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func at(fs []models.Finding, path string, line int) []models.Finding {
 	var out []models.Finding
 	for _, f := range fs {
@@ -45,7 +55,8 @@ func at(fs []models.Finding, path string, line int) []models.Finding {
 
 // TestEveryCorpusSecretIsFoundByItsRule is milestone 2's acceptance test.
 func TestEveryCorpusSecretIsFoundByItsRule(t *testing.T) {
-	c, findings := scanCorpus(t)
+	c, all := scanCorpus(t)
+	findings := counted(all)
 	for _, s := range c.Secrets {
 		got := at(findings, s.Path, s.Line)
 		if len(got) != 1 || got[0].RuleID != s.RuleID {
@@ -55,41 +66,61 @@ func TestEveryCorpusSecretIsFoundByItsRule(t *testing.T) {
 }
 
 func TestNoFindingsOutsideTheExpectedSecrets(t *testing.T) {
-	c, findings := scanCorpus(t)
+	c, all := scanCorpus(t)
 	expected := map[string]bool{}
 	for _, s := range c.Secrets {
 		expected[fmt.Sprintf("%s:%d", s.Path, s.Line)] = true
 	}
-	placeholder := map[string]bool{}
-	for _, l := range c.LookAlikes {
-		if l.Filter == corpus.FilterPlaceholder {
-			placeholder[fmt.Sprintf("%s:%d", l.Path, l.Line)] = true
-		}
-	}
-	for _, f := range findings {
+	for _, f := range counted(all) {
 		key := fmt.Sprintf("%s:%d", f.Location.Path, f.Location.StartLine)
-		if !expected[key] && !placeholder[key] {
+		if !expected[key] {
 			t.Errorf("unexpected %s finding at %s (%s)", f.RuleID, key, f.Masked)
 		}
 	}
 }
 
-// TestLookAlikesRejectedByThePatterns covers look-alikes no rule may match.
-// Placeholder look-alikes need the milestone 5 filter; they are counted so
-// the gap is visible.
-func TestLookAlikesRejectedByThePatterns(t *testing.T) {
-	c, findings := scanCorpus(t)
-	pending := 0
+// TestNoLookAlikeIsReported is milestone 5's acceptance test: no look-alike
+// in the corpus is reported. Those the corpus marks for a filter must reach
+// that filter (they match a pattern); the rest must not match at all.
+func TestNoLookAlikeIsReported(t *testing.T) {
+	c, all := scanCorpus(t)
 	for _, l := range c.LookAlikes {
-		got := at(findings, l.Path, l.Line)
+		raw := at(all, l.Path, l.Line)
+		if got := counted(raw); len(got) > 0 {
+			t.Errorf("%s:%d (%s) reported as %s", l.Path, l.Line, l.Why, got[0].RuleID)
+			continue
+		}
 		switch {
-		case l.Filter == "" && len(got) > 0:
-			t.Errorf("%s:%d (%s) matched %s", l.Path, l.Line, l.Why, got[0].RuleID)
-		case l.Filter != "" && len(got) > 0:
-			pending++
+		case l.Filter == "" && len(raw) > 0:
+			t.Errorf("%s:%d (%s) matched %s; the pattern should reject it (%s)", l.Path, l.Line, l.Why,
+				raw[0].RuleID, raw[0].FilteredBy)
+		case l.Filter != "" && (len(raw) == 0 || !strings.HasPrefix(raw[0].FilteredBy, l.Filter+":")):
+			t.Errorf("%s:%d (%s) should be dropped by the %s filter, got %+v", l.Path, l.Line, l.Why, l.Filter, raw)
 		}
 	}
-	t.Logf("%d placeholder look-alikes still match; the placeholder filter (milestone 5) removes them", pending)
+}
+
+// TestCorpusPrecisionAndRecall is the corpus benchmark: precision is the
+// share of reported findings that are real secrets, recall the share of real
+// secrets reported.
+func TestCorpusPrecisionAndRecall(t *testing.T) {
+	c, all := scanCorpus(t)
+	reported := counted(all)
+	tp := 0
+	for _, s := range c.Secrets {
+		for _, f := range at(reported, s.Path, s.Line) {
+			if f.RuleID == s.RuleID {
+				tp++
+			}
+		}
+	}
+	precision := float64(tp) / float64(len(reported))
+	recall := float64(tp) / float64(len(c.Secrets))
+	t.Logf("corpus: %d secrets, %d look-alikes; reported %d, true positives %d; precision %.2f, recall %.2f; %d filtered",
+		len(c.Secrets), len(c.LookAlikes), len(reported), tp, precision, recall, len(all)-len(reported))
+	if precision != 1 || recall != 1 {
+		t.Errorf("precision %.2f, recall %.2f, want 1 and 1", precision, recall)
+	}
 }
 
 func TestFindingsNeverHoldTheSecret(t *testing.T) {
@@ -128,7 +159,9 @@ func TestEveryBuiltinRuleHasACorpusSecret(t *testing.T) {
 // Examples beyond the corpus, built from parts so this file holds no
 // secret-shaped text.
 func TestRuleExamples(t *testing.T) {
-	a := func(n int) string { return strings.Repeat("aB3", n)[:n] }
+	// a gives n varied characters: random-looking enough to pass the
+	// entropy filter, like a real key.
+	a := func(n int) string { return strings.Repeat("q7Rk2LmZ9xWv4TnB8sYc3HdP6gJf5", 1+n/29)[:n] }
 	u := func(n int) string { return strings.Repeat("Q7ZK", n)[:n] }
 	d := func(n int) string { return strings.Repeat("4821", n)[:n] }
 	pem := func(kind, headers string) string {
@@ -173,7 +206,7 @@ func TestRuleExamples(t *testing.T) {
 	}
 	det := builtin(t)
 	for _, tt := range tests {
-		fs := det.Scan("x", tt.text)
+		fs := counted(det.Scan("x", tt.text))
 		switch {
 		case tt.rule == "" && len(fs) > 0:
 			t.Errorf("%s: unexpected %s finding", tt.name, fs[0].RuleID)
@@ -257,14 +290,6 @@ func TestFingerprints(t *testing.T) {
 	}
 }
 
-func TestEntropy(t *testing.T) {
-	for s, want := range map[string]float64{"": 0, "aaaa": 0, "ab": 1, "abcd": 2, "aabb": 1} {
-		if got := Entropy(s); math.Abs(got-want) > 1e-9 {
-			t.Errorf("Entropy(%q) = %v, want %v", s, got, want)
-		}
-	}
-}
-
 func TestScanIsSafeForConcurrentUse(t *testing.T) {
 	det := builtin(t)
 	c := corpus.Default()
@@ -293,5 +318,34 @@ func BenchmarkScanCorpus(b *testing.B) {
 		for _, p := range c.Paths() {
 			det.Scan(p, c.Files[p])
 		}
+	}
+}
+
+func TestInlineAllowAndFilterMarks(t *testing.T) {
+	det := builtin(t)
+	token := "gh" + "p_" + strings.Repeat("Zq8", 12)
+	fs := det.Scan("x", `token = "`+token+`" // gitleakguard:allow rotated test fixture`)
+	if len(fs) != 1 || fs[0].AllowedBy != "inline gitleakguard:allow comment" {
+		t.Errorf("inline allow: %+v", fs)
+	}
+	// On a private key, the marker may be on any line of the match, such as
+	// after the closing quote of a key embedded in code.
+	key := "key := `-----BEGIN " + "RSA PRIVATE KEY-----\n" + strings.Repeat("Q9z", 30) + "\n-----END " + "RSA PRIVATE KEY-----` // gitleakguard:allow"
+	if fs := det.Scan("k", key); len(fs) != 1 || fs[0].AllowedBy == "" {
+		t.Errorf("key: %+v", fs)
+	}
+	// A marker on another line does not count.
+	if fs := counted(det.Scan("x", "# gitleakguard:allow\ntoken = \""+token+"\"")); len(fs) != 1 {
+		t.Errorf("marker on the line above allowed it: %+v", fs)
+	}
+	fs = det.Scan("x", "password = changeme123")
+	if len(fs) != 1 || fs[0].FilteredBy != `placeholder: contains "changeme"` || len(counted(fs)) != 0 {
+		t.Errorf("filtered: %+v", fs)
+	}
+	if fs := counted(det.WithoutFilters().Scan("x", "password = changeme123")); len(fs) != 1 {
+		t.Errorf("WithoutFilters still filtered: %+v", fs)
+	}
+	if fs := det.WithoutFilters().Scan("x", "password = q7Rk2LmZ9x # gitleakguard:allow"); len(fs) != 1 || fs[0].AllowedBy == "" {
+		t.Errorf("inline allow must hold without filters: %+v", fs)
 	}
 }

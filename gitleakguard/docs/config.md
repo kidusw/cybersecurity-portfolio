@@ -47,6 +47,8 @@ Patterns use Go's regular expression syntax (RE2). It has no backreferences or l
 
 The regex runs only on lines that contain one of the `keywords`, so keywords must be literal text that every match contains. A `multiline` rule runs over the whole file instead, if a keyword appears anywhere.
 
+`entropy: 3.0` sets a minimum Shannon entropy for the secret, in bits per character (0 to 8; random base64 is about 5.5, `aaaabbbb` is 1.0). Values below it are filtered as not secrets. Leave it out for values with a fixed format; set it when a pattern also matches repetitive non-secrets.
+
 `generic: true` is for values a person may have chosen, such as passwords. Such findings are fingerprinted by line instead of by a hash of the value (a weak password's hash can be confirmed by guessing), and they give way to a non-generic rule that matched overlapping text. Custom rules run before the built-in generic rules.
 
 ## Allowlists
@@ -60,7 +62,9 @@ An entry allows a finding when every condition it sets matches:
 | `secrets` | one of these regexes matches the full secret |
 | `fingerprints` | the finding's fingerprint is one of these (shown in JSON and SARIF output) |
 
-Allowed findings are counted in the summary (`2 allowed by the config`), do not affect the exit code, and are listed with their reason by `--report-allowed`.
+Allowed findings are counted in the summary (`2 allowed`), do not affect the exit code, and are listed with their reason by `--report-allowed`.
+
+For a single known value, such as a test fixture, an inline comment is simpler than an entry: a match is allowed when a line it spans contains `gitleakguard:allow`, in any comment syntax. Add the reason after it. In history scans the comment counts only in the commits that have it; for a value committed before the comment was added, use a `fingerprints` entry.
 
 Prefer `fingerprints` over `secrets` for a specific credential: a `secrets` regex that spells out the value puts the credential into the config file, where GitLeakGuard (and every other scanner) will find it again. Use `secrets` for patterns, such as a vendor's documented test-key prefix.
 

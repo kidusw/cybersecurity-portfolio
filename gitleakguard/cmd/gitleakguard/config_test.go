@@ -99,8 +99,10 @@ func TestEachAllowlistKindSuppressesExactlyWhatItNames(t *testing.T) {
 	}{
 		{"path glob", `{reason: deploy keys are test keys, paths: ["deploy/"]}`,
 			func(l string) bool { return strings.HasPrefix(l, "deploy/") }},
-		{"path glob and rule", `{reason: docs, paths: ["*.md"], rules: [github-pat]}`,
-			func(l string) bool { return strings.HasPrefix(l, "README.md:") && strings.Contains(l, "github-pat") }},
+		{"path glob and rule", `{reason: CI, paths: ["*.yml"], rules: [slack-token]}`,
+			func(l string) bool {
+				return strings.HasPrefix(l, "ci/pipeline.yml:") && strings.Contains(l, "slack-token")
+			}},
 		{"secret regex", `{reason: known test key, secrets: ['^` + stripe + `$']}`,
 			func(l string) bool { return strings.Contains(l, "stripe-secret-key") }},
 		{"fingerprint", `{reason: rotated, fingerprints: ["` + jwtFP + `"]}`,
@@ -118,6 +120,9 @@ func TestEachAllowlistKindSuppressesExactlyWhatItNames(t *testing.T) {
 			_, out, errOut := runCLI(t, "scan", "--no-git", "--report-allowed", "--config", cfgPath, dir)
 			var findings, allowed []string
 			for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+				if strings.Contains(l, "  filtered: ") {
+					continue // filtered by the false-positive filters in both runs
+				}
 				if i := strings.Index(l, "  allowed: "); i >= 0 {
 					allowed = append(allowed, l[:i])
 				} else {
@@ -138,7 +143,7 @@ func TestEachAllowlistKindSuppressesExactlyWhatItNames(t *testing.T) {
 			if want == 0 || len(allowed) != want || len(findings)+len(allowed) != len(baseLines) {
 				t.Errorf("%d allowed, want %d; %d findings", len(allowed), want, len(findings))
 			}
-			if !strings.Contains(errOut, fmt.Sprintf("; %d allowed by the config", want)) {
+			if !strings.Contains(errOut, fmt.Sprintf("; %d allowed", want)) {
 				t.Errorf("summary: %s", errOut)
 			}
 			if strings.Contains(out, stripe) {
@@ -159,12 +164,12 @@ func contains(lines []string, l string) bool {
 
 func TestAllowedFindingsDoNotFailTheScan(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("DB_PASSWORD="+strings.Repeat("Lab9", 4)+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("DB_PASSWORD="+"Lw9qX7vMz2kRt"+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeConfig(t, dir, "allow:\n  - {reason: lab, paths: [.env]}\n")
 	code, out, errOut := runCLI(t, "scan", "--no-git", dir)
-	if code != exitOK || out != "" || !strings.HasPrefix(errOut, "config: ") || !strings.Contains(errOut, "1 allowed by the config") {
+	if code != exitOK || out != "" || !strings.HasPrefix(errOut, "config: ") || !strings.Contains(errOut, "; 1 allowed") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	code, out, _ = runCLI(t, "scan", "--no-git", "--report-allowed", dir)
@@ -205,5 +210,41 @@ func TestConfigFlagAndErrors(t *testing.T) {
 		if code, _, errOut := runCLI(t, args...); code != exitUsage {
 			t.Errorf("%v: exit %d %s", args, code, errOut)
 		}
+	}
+}
+
+func TestFiltersInlineAllowAndNoFilters(t *testing.T) {
+	dir := t.TempDir()
+	token := "gh" + "p_" + "Q7rK2mZ9xWv4TnB8sYc3HdP6gJf5Lq1Na0Te"
+	files := map[string]string{
+		"app.env":    "DB_PASSWORD=changeme123\napi_token: \"%(api_token)s\"\n",
+		"fixture.go": `const tok = "` + token + `" // gitleakguard:allow revoked fixture` + "\n",
+		"real.env":   "SESSION_SECRET=Tz8q!Lr4vMx2Wk9p\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out, errOut := runCLI(t, "scan", "--no-config", dir)
+	if code != exitFindings || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 || !strings.HasPrefix(out, "real.env:1:") {
+		t.Fatalf("exit %d, want only real.env:\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "; 1 allowed; 2 filtered as not secrets") {
+		t.Errorf("summary: %s", errOut)
+	}
+	_, out, _ = runCLI(t, "scan", "--no-config", "--report-allowed", dir)
+	for _, want := range []string{
+		`app.env:1:13  medium    generic-secret            ch****  filtered: placeholder: contains "changeme"`,
+		"app.env:2:13  medium    generic-secret            %(a****  filtered: placeholder: a template %(...)s",
+		"fixture.go:1:14  critical  github-pat                ghp_****  allowed: inline gitleakguard:allow comment",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--report-allowed lacks %q:\n%s", want, out)
+		}
+	}
+	_, out, errOut = runCLI(t, "scan", "--no-config", "--no-filters", dir)
+	if n := len(strings.Split(strings.TrimSpace(out), "\n")); n != 3 || strings.Contains(out, "fixture.go") {
+		t.Errorf("--no-filters: want the 2 filtered plus real.env, inline allow still applies:\n%s%s", out, errOut)
 	}
 }

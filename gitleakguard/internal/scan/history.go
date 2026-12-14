@@ -90,21 +90,29 @@ func History(ctx context.Context, dir string, det *detect.Detector, opts History
 	counted := map[string]string{} // key -> last commit counted, so one commit counts once
 	var kept []models.Finding
 	for _, f := range ordered {
-		i, seen := first[f.Key]
+		// Reported and allowed copies are de-duplicated apart. Filters and
+		// the config judge a value the same way in every commit, but an
+		// inline allow comment belongs to one committed line: a secret
+		// first added with one and later without must still be reported.
+		key := f.Key
+		if f.AllowedBy != "" || f.FilteredBy != "" {
+			key = "allowed\x00" + key
+		}
+		i, seen := first[key]
 		if !seen {
 			f.Commits = 1
-			first[f.Key] = len(kept)
-			counted[f.Key] = f.Commit.SHA
+			first[key] = len(kept)
+			counted[key] = f.Commit.SHA
 			kept = append(kept, f)
 			continue
 		}
-		if counted[f.Key] != f.Commit.SHA {
+		if counted[key] != f.Commit.SHA {
 			kept[i].Commits++
-			counted[f.Key] = f.Commit.SHA
+			counted[key] = f.Commit.SHA
 		}
 	}
 	for _, f := range kept {
-		if f.AllowedBy != "" {
+		if f.AllowedBy != "" || f.FilteredBy != "" {
 			res.Allowed = append(res.Allowed, f)
 		} else {
 			res.Findings = append(res.Findings, f)

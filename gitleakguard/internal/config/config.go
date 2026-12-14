@@ -48,6 +48,7 @@ type RuleSpec struct {
 	Keywords    []string `yaml:"keywords"`
 	Generic     bool     `yaml:"generic"`
 	MultiLine   bool     `yaml:"multiline"`
+	Entropy     float64  `yaml:"entropy"`
 	Tags        []string `yaml:"tags"`
 }
 
@@ -197,7 +198,8 @@ func build(file File) (*Config, error) {
 			continue
 		}
 		r := rules.Rule{ID: spec.ID, Description: spec.Description, Severity: sev, Pattern: spec.Pattern,
-			Keywords: spec.Keywords, Generic: spec.Generic, MultiLine: spec.MultiLine, Tags: spec.Tags}
+			Keywords: spec.Keywords, Generic: spec.Generic, MultiLine: spec.MultiLine, MinEntropy: spec.Entropy,
+			Tags: spec.Tags}
 		if err := r.Compile(); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", where, errors.Unwrap(err)))
 			continue

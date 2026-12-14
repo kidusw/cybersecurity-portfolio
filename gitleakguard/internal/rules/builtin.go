@@ -132,14 +132,15 @@ func Builtin() []Rule {
 			// rest of the line (env files, YAML). The name must say secret;
 			// the value must not look like a reference ($VAR, <...>, {{ }}),
 			// and an unquoted value cannot contain brackets (a call, an index).
-			Pattern: `(?im)(?:^|[\s,;{(:])["']?[A-Za-z0-9_.-]*(?:` + secretWords + `)[A-Za-z0-9_.-]*["']?` +
+			Pattern: `(?im)(?:^|[\s,;{(:])["']?(?P<name>[A-Za-z0-9_.-]*(?:` + secretWords + `)[A-Za-z0-9_.-]*)["']?` +
 				`\s*(?::=|=>|[:=])[ \t]*` +
 				`(?:"(?P<secret>[^"\s$<{][^"\s]{7,199})"` +
 				`|'(?P<secret>[^'\s$<{][^'\s]{7,199})'` +
 				`|(?P<secret>[^\s"'$<{()\[\]][^\s"'()\[\]]{7,199})[ \t]*(?:[#;].*)?\r?$)`,
-			Keywords: []string{"passw", "pwd", "secret", "token", "key", "credential"},
-			Generic:  true,
-			Tags:     []string{"password", "generic"},
+			Keywords:   []string{"passw", "pwd", "secret", "token", "key", "credential"},
+			Generic:    true,
+			MinEntropy: 2.0,
+			Tags:       []string{"password", "generic"},
 		},
 	}
 }

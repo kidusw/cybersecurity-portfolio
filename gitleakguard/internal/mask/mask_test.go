@@ -59,7 +59,7 @@ func TestSecretIsValidUTF8(t *testing.T) {
 }
 
 func TestLine(t *testing.T) {
-	secret := "s3cr3t-Value-0123456789"
+	secret := "s3cr3t-Value-0123456789" // gitleakguard:allow test value
 	line := `db_password = "` + secret + `" # and again: ` + secret
 	got := Line(line, secret)
 	if strings.Contains(got, secret) {

@@ -43,6 +43,8 @@ func TestCompileRejectsBadRules(t *testing.T) {
 		{"empty keyword", func(r *Rule) { r.Keywords = []string{" "} }, "keyword 1"},
 		{"bad regex", func(r *Rule) { r.Pattern = `(?P<secret>a` }, "pattern"},
 		{"no secret group", func(r *Rule) { r.Pattern = `(a+)` }, "no (?P<secret>"},
+		{"negative entropy", func(r *Rule) { r.MinEntropy = -1 }, "between 0 and 8"},
+		{"entropy over 8", func(r *Rule) { r.MinEntropy = 8.5 }, "between 0 and 8"},
 	}
 	for _, tt := range tests {
 		r := good
@@ -84,5 +86,27 @@ func TestSecretSpanUsesTheFirstGroupThatMatched(t *testing.T) {
 	}
 	if _, _, ok := r.SecretSpan([]int{0, 1, -1, -1, -1, -1}); ok {
 		t.Error("span from a match with no secret group")
+	}
+}
+
+func TestNameSpan(t *testing.T) {
+	r := Rule{ID: "x", Description: "d", Severity: models.Low, Keywords: []string{"="},
+		Pattern: `(?:(?P<name>[a-z_]+)=|:)(?P<secret>\w+)`}
+	if err := r.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	m := r.Regexp().FindStringSubmatchIndex("db_password=abc")
+	if s, e, ok := r.NameSpan(m); !ok || "db_password=abc"[s:e] != "db_password" {
+		t.Errorf("NameSpan: %v %v %v", s, e, ok)
+	}
+	if _, _, ok := r.NameSpan(r.Regexp().FindStringSubmatchIndex(":abc")); ok {
+		t.Error("name span from a match where the group did not take part")
+	}
+	plain := Rule{ID: "y", Description: "d", Severity: models.Low, Keywords: []string{"a"}, Pattern: `(?P<secret>a+)`}
+	if err := plain.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := plain.NameSpan(plain.Regexp().FindStringSubmatchIndex("aa")); ok {
+		t.Error("name span from a rule without a name group")
 	}
 }

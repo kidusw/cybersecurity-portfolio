@@ -92,6 +92,8 @@ func TestStrictValidation(t *testing.T) {
 		{"duplicate key", "disable: [jwt]\ndisable: [jwt]\n", "already defined"},
 		{"wrong type", "disable: jwt\n", "cannot unmarshal"},
 		{"version", "version: 2\n", "version: 2 is not supported"},
+		{"entropy range", "rules:\n  - {id: x, description: x, severity: low, pattern: '(?P<secret>a+)', keywords: [a], entropy: 9}\n",
+			"rules[1] (x): entropy 9 must be between 0 and 8 bits per character"},
 		{"disable unknown", "disable: [jwt, nope]\n", `disable[2]: "nope" is not a built-in rule`},
 		{"override unknown", "override:\n  nope: {severity: low}\n", "override.nope: not a built-in rule"},
 		{"override disabled", "disable: [jwt]\noverride:\n  jwt: {severity: low}\n", "override.jwt: the rule is also disabled"},
