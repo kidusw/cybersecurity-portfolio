@@ -11,10 +11,10 @@ import (
 
 func TestPrintableAndHumanBytes(t *testing.T) {
 	for in, want := range map[string]string{
-		"a\x1b[31mb\nc":   "a?[31mb?c",
-		"invoice‮txt.exe": "invoice?txt.exe", // right-to-left override
-		"a⁦b⁩c‏d":         "a?b?c?d",
-		"café/日本":         "café/日本",
+		"a\x1b[31mb\nc":          "a?[31mb?c",
+		"invoice\u202Etxt.exe":   "invoice?txt.exe", // right-to-left override
+		"a\u2066b\u2069c\u200Fd": "a?b?c?d",
+		"café/日本":                "café/日本",
 	} {
 		if got := Printable(in); got != want {
 			t.Errorf("Printable(%q) = %q, want %q", in, got, want)

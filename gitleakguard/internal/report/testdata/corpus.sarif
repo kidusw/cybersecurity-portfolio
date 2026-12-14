@@ -1,0 +1,1172 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "GitLeakGuard",
+          "version": "1.0.0-test",
+          "semanticVersion": "1.0.0-test",
+          "informationUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard",
+          "rules": [
+            {
+              "id": "aws-access-key-id",
+              "name": "AwsAccessKeyId",
+              "shortDescription": {
+                "text": "AWS access key ID"
+              },
+              "fullDescription": {
+                "text": "AWS access key ID (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "AWS access key ID: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "8.0",
+                "tags": [
+                  "security",
+                  "secret",
+                  "aws",
+                  "cloud"
+                ]
+              }
+            },
+            {
+              "id": "aws-secret-access-key",
+              "name": "AwsSecretAccessKey",
+              "shortDescription": {
+                "text": "AWS secret access key"
+              },
+              "fullDescription": {
+                "text": "AWS secret access key (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "AWS secret access key: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "aws",
+                  "cloud"
+                ]
+              }
+            },
+            {
+              "id": "github-pat",
+              "name": "GithubPat",
+              "shortDescription": {
+                "text": "GitHub token (personal access, OAuth, app or refresh)"
+              },
+              "fullDescription": {
+                "text": "GitHub token (personal access, OAuth, app or refresh) (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "GitHub token (personal access, OAuth, app or refresh): a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "github",
+                  "vcs"
+                ]
+              }
+            },
+            {
+              "id": "github-fine-grained-pat",
+              "name": "GithubFineGrainedPat",
+              "shortDescription": {
+                "text": "GitHub fine-grained personal access token"
+              },
+              "fullDescription": {
+                "text": "GitHub fine-grained personal access token (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "GitHub fine-grained personal access token: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "github",
+                  "vcs"
+                ]
+              }
+            },
+            {
+              "id": "gitlab-pat",
+              "name": "GitlabPat",
+              "shortDescription": {
+                "text": "GitLab personal access token"
+              },
+              "fullDescription": {
+                "text": "GitLab personal access token (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "GitLab personal access token: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "gitlab",
+                  "vcs"
+                ]
+              }
+            },
+            {
+              "id": "slack-token",
+              "name": "SlackToken",
+              "shortDescription": {
+                "text": "Slack token (bot, user, app or refresh)"
+              },
+              "fullDescription": {
+                "text": "Slack token (bot, user, app or refresh) (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "Slack token (bot, user, app or refresh): a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "8.0",
+                "tags": [
+                  "security",
+                  "secret",
+                  "slack",
+                  "chat"
+                ]
+              }
+            },
+            {
+              "id": "slack-webhook",
+              "name": "SlackWebhook",
+              "shortDescription": {
+                "text": "Slack incoming webhook URL"
+              },
+              "fullDescription": {
+                "text": "Slack incoming webhook URL (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "Slack incoming webhook URL: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "slack",
+                  "chat"
+                ]
+              }
+            },
+            {
+              "id": "stripe-secret-key",
+              "name": "StripeSecretKey",
+              "shortDescription": {
+                "text": "Stripe live secret or restricted key"
+              },
+              "fullDescription": {
+                "text": "Stripe live secret or restricted key (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "Stripe live secret or restricted key: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "stripe",
+                  "payments"
+                ]
+              }
+            },
+            {
+              "id": "google-api-key",
+              "name": "GoogleApiKey",
+              "shortDescription": {
+                "text": "Google API key"
+              },
+              "fullDescription": {
+                "text": "Google API key (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "Google API key: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "google",
+                  "cloud"
+                ]
+              }
+            },
+            {
+              "id": "private-key",
+              "name": "PrivateKey",
+              "shortDescription": {
+                "text": "Private key (PEM, OpenSSH or PuTTY)"
+              },
+              "fullDescription": {
+                "text": "Private key (PEM, OpenSSH or PuTTY) (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "Private key (PEM, OpenSSH or PuTTY): a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "9.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "key",
+                  "crypto"
+                ]
+              }
+            },
+            {
+              "id": "jwt",
+              "name": "Jwt",
+              "shortDescription": {
+                "text": "JSON Web Token"
+              },
+              "fullDescription": {
+                "text": "JSON Web Token (a credential with a recognisable format)."
+              },
+              "help": {
+                "text": "JSON Web Token: a credential with a recognisable format. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "token"
+                ]
+              }
+            },
+            {
+              "id": "connection-string",
+              "name": "ConnectionString",
+              "shortDescription": {
+                "text": "Password in a connection URL"
+              },
+              "fullDescription": {
+                "text": "Password in a connection URL (a value assigned to a name that suggests a secret)."
+              },
+              "help": {
+                "text": "Password in a connection URL: a value assigned to a name that suggests a secret. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "medium",
+                "security-severity": "8.0",
+                "tags": [
+                  "security",
+                  "secret",
+                  "database",
+                  "password"
+                ]
+              }
+            },
+            {
+              "id": "generic-secret",
+              "name": "GenericSecret",
+              "shortDescription": {
+                "text": "Secret assigned to a password, token or key variable"
+              },
+              "fullDescription": {
+                "text": "Secret assigned to a password, token or key variable (a value assigned to a name that suggests a secret)."
+              },
+              "help": {
+                "text": "Secret assigned to a password, token or key variable: a value assigned to a name that suggests a secret. Revoke or rotate the credential first: removing it from the code does not remove it from Git history or from clones. Then load it from the environment or a secret manager. If this is not a secret, add `gitleakguard:allow` and a reason to the line, or an allowlist entry to .gitleakguard.yml."
+              },
+              "helpUri": "https://github.com/kidusw/cybersecurity-portfolio/tree/main/gitleakguard/docs/rules.md",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "medium",
+                "security-severity": "5.5",
+                "tags": [
+                  "security",
+                  "secret",
+                  "password",
+                  "generic"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "aws-access-key-id",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "AWS access key ID found: AKIA****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 19,
+                  "endLine": 4,
+                  "endColumn": 39
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "aws-access-key-id:.env:4aafe566f95228c5"
+          },
+          "properties": {
+            "entropy": 4.122,
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "aws-secret-access-key",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": "AWS secret access key found: PGxr****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 23,
+                  "endLine": 5,
+                  "endColumn": 63
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "aws-secret-access-key:.env:1847871ea9703bac"
+          },
+          "properties": {
+            "entropy": 4.803,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "generic-secret",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Secret assigned to a password, token or key variable found: bpdr****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 13,
+                  "endLine": 6,
+                  "endColumn": 33
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "generic-secret:.env:6"
+          },
+          "properties": {
+            "entropy": 4.222,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "slack-token",
+          "ruleIndex": 5,
+          "level": "error",
+          "message": {
+            "text": "Slack token (bot, user, app or refresh) found: xoxb****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ci/pipeline.yml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 24,
+                  "endLine": 4,
+                  "endColumn": 80
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "slack-token:ci/pipeline.yml:b3988e7f134e5a1a"
+          },
+          "properties": {
+            "entropy": 4.592,
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "github-fine-grained-pat",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "GitHub fine-grained personal access token found: gith****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ci/pipeline.yml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 17,
+                  "endLine": 5,
+                  "endColumn": 110
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "github-fine-grained-pat:ci/pipeline.yml:162c03c9763ed28f"
+          },
+          "properties": {
+            "entropy": 5.273,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "gitlab-pat",
+          "ruleIndex": 4,
+          "level": "error",
+          "message": {
+            "text": "GitLab personal access token found: glpa****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cmd/server/main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 17,
+                  "endLine": 4,
+                  "endColumn": 43
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "gitlab-pat:cmd/server/main.go:c840f06320a47a08"
+          },
+          "properties": {
+            "entropy": 4.441,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "stripe-secret-key",
+          "ruleIndex": 7,
+          "level": "error",
+          "message": {
+            "text": "Stripe live secret or restricted key found: sk_l****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cmd/server/main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 17,
+                  "endLine": 5,
+                  "endColumn": 49
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "stripe-secret-key:cmd/server/main.go:f6210cc31d1e6a9c"
+          },
+          "properties": {
+            "entropy": 4.625,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "slack-webhook",
+          "ruleIndex": 6,
+          "level": "warning",
+          "message": {
+            "text": "Slack incoming webhook URL found: http****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config/settings.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 18,
+                  "endLine": 5,
+                  "endColumn": 97
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "slack-webhook:config/settings.yaml:ba9b9140afbab8e8"
+          },
+          "properties": {
+            "entropy": 5.139,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "google-api-key",
+          "ruleIndex": 8,
+          "level": "warning",
+          "message": {
+            "text": "Google API key found: AIza****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config/settings.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 12,
+                  "endLine": 7,
+                  "endColumn": 51
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "google-api-key:config/settings.yaml:924105ff18efeea3"
+          },
+          "properties": {
+            "entropy": 4.734,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "private-key",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "Private key (PEM, OpenSSH or PuTTY) found: f6mG****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "deploy/id_ed25519",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "endLine": 14,
+                  "endColumn": 27
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "private-key:deploy/id_ed25519:dcb2bc8b92ac8f9b"
+          },
+          "properties": {
+            "entropy": 5.985,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "private-key",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "Private key (PEM, OpenSSH or PuTTY) found: Aiu7****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "deploy/id_rsa",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "endLine": 14,
+                  "endColumn": 27
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "private-key:deploy/id_rsa:fd949d9235f58562"
+          },
+          "properties": {
+            "entropy": 5.971,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "private-key",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "Private key (PEM, OpenSSH or PuTTY) found: fH6f****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "deploy/legacy.pem",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "endLine": 14,
+                  "endColumn": 27
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "private-key:deploy/legacy.pem:ad6d508c71ad9933"
+          },
+          "properties": {
+            "entropy": 5.957,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "private-key",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "Private key (PEM, OpenSSH or PuTTY) found: uBMB****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "deploy/putty.ppk",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 1,
+                  "endLine": 9,
+                  "endColumn": 8
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "private-key:deploy/putty.ppk:320b61c5d878d288"
+          },
+          "properties": {
+            "entropy": 4.95,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "connection-string",
+          "ruleIndex": 11,
+          "level": "error",
+          "message": {
+            "text": "Password in a connection URL found: bwhk****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docker-compose.yml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 38,
+                  "endLine": 4,
+                  "endColumn": 54
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "connection-string:docker-compose.yml:4"
+          },
+          "properties": {
+            "entropy": 3.625,
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "github-pat",
+          "ruleIndex": 2,
+          "level": "error",
+          "message": {
+            "text": "GitHub token (personal access, OAuth, app or refresh) found: ghp_****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 17,
+                  "endLine": 5,
+                  "endColumn": 57
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "github-pat:src/app.py:8248522dd531d221"
+          },
+          "properties": {
+            "entropy": 4.953,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "connection-string",
+          "ruleIndex": 11,
+          "level": "error",
+          "message": {
+            "text": "Password in a connection URL found: lnqr****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 37,
+                  "endLine": 7,
+                  "endColumn": 55
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "connection-string:src/app.py:7"
+          },
+          "properties": {
+            "entropy": 3.684,
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "jwt",
+          "ruleIndex": 10,
+          "level": "warning",
+          "message": {
+            "text": "JSON Web Token found: eyJh****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 16,
+                  "endLine": 8,
+                  "endColumn": 172
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "jwt:src/app.py:bfe8f1ffaa12b572"
+          },
+          "properties": {
+            "entropy": 5.428,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "aws-access-key-id",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "AWS access key ID found: AKIA****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "README.md",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 19,
+                  "endLine": 6,
+                  "endColumn": 39
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "aws-access-key-id:README.md:1a5d44a2dca19669"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: contains \"example\""
+            }
+          ],
+          "properties": {
+            "entropy": 3.684,
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "aws-secret-access-key",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": "AWS secret access key found: wJal****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "README.md",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 23,
+                  "endLine": 7,
+                  "endColumn": 63
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "aws-secret-access-key:README.md:78314b11be2e5815"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: contains \"example\""
+            }
+          ],
+          "properties": {
+            "entropy": 4.663,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "github-pat",
+          "ruleIndex": 2,
+          "level": "error",
+          "message": {
+            "text": "GitHub token (personal access, OAuth, app or refresh) found: ghp_****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "README.md",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 14,
+                  "endLine": 8,
+                  "endColumn": 54
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "github-pat:README.md:46eb12352e801d0b"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: one character ('x') is 90% of it"
+            }
+          ],
+          "properties": {
+            "entropy": 0.669,
+            "severity": "critical"
+          }
+        },
+        {
+          "ruleId": "generic-secret",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Secret assigned to a password, token or key variable found: xoxb****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "README.md",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9,
+                  "startColumn": 17,
+                  "endLine": 9,
+                  "endColumn": 37
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "generic-secret:README.md:9"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: contains \"your-\""
+            }
+          ],
+          "properties": {
+            "entropy": 3.409,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "generic-secret",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Secret assigned to a password, token or key variable found: your****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "README.md",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10,
+                  "startColumn": 13,
+                  "endLine": 10,
+                  "endColumn": 31
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "generic-secret:README.md:10"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: contains \"your_\""
+            }
+          ],
+          "properties": {
+            "entropy": 3.461,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "generic-secret",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Secret assigned to a password, token or key variable found: ch****. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config/settings.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10,
+                  "startColumn": 13,
+                  "endLine": 10,
+                  "endColumn": 21
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "generic-secret:config/settings.yaml:10"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: contains \"changeme\""
+            }
+          ],
+          "properties": {
+            "entropy": 2.75,
+            "severity": "medium"
+          }
+        },
+        {
+          "ruleId": "generic-secret",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Secret assigned to a password, token or key variable found: ******. Revoke or rotate it, then remove it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config/settings.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12,
+                  "startColumn": 11,
+                  "endLine": 12,
+                  "endColumn": 19
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "gitleakguard/v1": "generic-secret:config/settings.yaml:12"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "status": "accepted",
+              "justification": "not a secret: placeholder: one character ('*') is 100% of it"
+            }
+          ],
+          "properties": {
+            "entropy": 0,
+            "severity": "medium"
+          }
+        }
+      ],
+      "columnKind": "unicodeCodePoints",
+      "properties": {
+        "mode": "files"
+      }
+    }
+  ]
+}

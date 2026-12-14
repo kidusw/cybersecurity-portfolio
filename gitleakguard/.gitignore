@@ -12,3 +12,5 @@ coverage.*
 # Scan output (can name files that hold secrets, and where)
 /reports/
 *.sarif
+# ...except the golden file the report tests compare against.
+!internal/report/testdata/*.sarif
