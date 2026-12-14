@@ -40,7 +40,7 @@ func (r *repo) git(args ...string) string {
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	out, err := cmd.CombinedOutput()
-	if err != nil && !(len(args) > 0 && args[0] == "merge") {
+	if err != nil && (len(args) == 0 || args[0] != "merge") {
 		r.t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 	return strings.TrimSpace(string(out))

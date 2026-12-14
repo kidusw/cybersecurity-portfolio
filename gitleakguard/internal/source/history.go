@@ -411,10 +411,10 @@ func diffPath(s string) (string, error) {
 // tell a commit header, a diff header or an added line apart.
 const keepOfLongLine = 4096
 
-// readLine reads one line without its newline. A line longer than max is
+// readLine reads one line without its newline. A line longer than limit is
 // consumed in full but only its first keepOfLongLine bytes are returned,
 // with long set.
-func readLine(r *bufio.Reader, max int64) (line []byte, long bool, err error) {
+func readLine(r *bufio.Reader, limit int64) (line []byte, long bool, err error) {
 	var buf []byte
 	for {
 		chunk, err := r.ReadSlice('\n')
@@ -423,7 +423,7 @@ func readLine(r *bufio.Reader, max int64) (line []byte, long bool, err error) {
 			if room := keepOfLongLine - len(buf); room > 0 {
 				buf = append(buf, chunk[:min(room, len(chunk))]...)
 			}
-		case int64(len(buf)+len(chunk)) > max+1:
+		case int64(len(buf)+len(chunk)) > limit+1:
 			long = true
 			buf = append(buf, chunk...)
 			buf = buf[:min(len(buf), keepOfLongLine)]
