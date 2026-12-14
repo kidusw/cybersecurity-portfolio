@@ -45,7 +45,11 @@ type candidate struct {
 
 // Scan returns the findings in text, which came from path (relative, with
 // forward slashes), sorted by position.
-func (d *Detector) Scan(path, text string) []models.Finding {
+func (d *Detector) Scan(path, text string) []models.Finding { return d.ScanAt(path, text, 1) }
+
+// ScanAt is Scan for text whose first line is line firstLine of the file,
+// such as a run of lines a commit added.
+func (d *Detector) ScanAt(path, text string, firstLine int) []models.Finding {
 	lower := asciiLower(text)
 	lines := lineStarts(text)
 	var cands []candidate
@@ -81,6 +85,8 @@ func (d *Detector) Scan(path, text string) []models.Finding {
 		loc := models.Location{Path: path}
 		loc.StartLine, loc.StartColumn = position(text, lines, c.start)
 		loc.EndLine, loc.EndColumn = position(text, lines, c.end)
+		loc.StartLine += firstLine - 1
+		loc.EndLine += firstLine - 1
 		fp := Fingerprint(c.rule, path, loc.StartLine, c.secret)
 		reason, _ := d.allow.Match(c.rule.ID, path, c.secret, fp)
 		findings = append(findings, models.Finding{
@@ -92,6 +98,7 @@ func (d *Detector) Scan(path, text string) []models.Finding {
 			Location:    loc,
 			Entropy:     math.Round(Entropy(c.secret)*1000) / 1000,
 			AllowedBy:   reason,
+			Key:         dedupKey(c.rule.ID, path, c.secret),
 		})
 	}
 	SortFindings(findings)
@@ -151,6 +158,14 @@ func Fingerprint(r *rules.Rule, path string, line int, secret string) string {
 	}
 	sum := sha256.Sum256([]byte(secret))
 	return r.ID + ":" + path + ":" + hex.EncodeToString(sum[:8])
+}
+
+// dedupKey identifies one secret in one file across commits. It holds a
+// hash of the full secret, so it stays in memory (Finding.Key is never
+// serialised).
+func dedupKey(ruleID, path, secret string) string {
+	sum := sha256.Sum256([]byte(secret))
+	return ruleID + "\x00" + path + "\x00" + hex.EncodeToString(sum[:])
 }
 
 // Entropy is the Shannon entropy of s in bits per character.

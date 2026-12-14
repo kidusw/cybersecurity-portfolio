@@ -61,8 +61,9 @@ type File struct {
 
 // Stats counts what the walk saw.
 type Stats struct {
-	Files int   `json:"files"` // files read and scanned
-	Bytes int64 `json:"bytes"`
+	Files   int   `json:"files"` // files read and scanned; for history, file changes
+	Commits int   `json:"commits,omitempty"`
+	Bytes   int64 `json:"bytes"`
 	// Skipped counts entries passed over, by reason. A directory pruned
 	// by an ignore or exclude rule counts once, not once per file in it;
 	// inside a Git work tree, git does not list ignored files at all, so

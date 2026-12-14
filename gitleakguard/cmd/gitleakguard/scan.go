@@ -29,6 +29,11 @@ type scanFlags struct {
 	config        string
 	noConfig      bool
 	reportAllowed bool
+	history       bool
+	branches      []string
+	allRefs       bool
+	since         string
+	maxCommits    int
 }
 
 func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
@@ -47,11 +52,19 @@ given with --config: custom rules, disabled or overridden built-in rules,
 and allowlist entries (see docs/config.md). Allowed findings do not fail the
 scan; --report-allowed lists them with the reason.
 
+With --history, the lines added by every commit reachable from HEAD (or
+--branch, or --all) are scanned instead, oldest first. A secret added to
+the same file by several commits is reported once, at the commit that first
+added it. A secret that was added and later deleted is still reported: it
+is in the repository's history until the history is rewritten.
+
 Findings go to standard output, one per line, with the secret masked; the
 summary and warnings go to standard error. Exit code 1 means findings.`,
 		Example: `  gitleakguard scan
   gitleakguard scan ./service --exclude 'testdata/**' --exclude '*.min.js'
-  gitleakguard scan config/prod.env`,
+  gitleakguard scan config/prod.env
+  gitleakguard scan --history
+  gitleakguard scan --history --all --since 2026-01-01`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return usageError{fmt.Errorf("scan takes one path, got %d", len(args))}
@@ -63,6 +76,9 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 			if len(args) == 1 {
 				root = args[0]
 			}
+			if err := checkHistoryFlags(cmd, f); err != nil {
+				return err
+			}
 			size, err := parseSize(f.maxFileSize)
 			if err != nil {
 				return usageError{fmt.Errorf("--max-file-size: %w", err)}
@@ -72,16 +88,37 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 				return err
 			}
 			det := detect.New(cfg.Rules).WithAllowlist(cfg.Allow)
-			res, err := scan.Dir(cmd.Context(), root, det, scan.Options{
-				Workers: f.workers,
-				Source: source.Options{
-					Excludes:    f.excludes,
-					MaxFileSize: size,
-					NoGitIgnore: f.noGitIgnore,
-					NoGit:       f.noGit,
-				},
-			})
-			if err != nil {
+			var res scan.Result
+			if f.history {
+				res, err = scan.History(cmd.Context(), root, det, scan.HistoryOptions{
+					Workers: f.workers,
+					Source: source.HistoryOptions{
+						Refs:        f.branches,
+						All:         f.allRefs,
+						Since:       f.since,
+						MaxCommits:  f.maxCommits,
+						Excludes:    f.excludes,
+						MaxFileSize: size,
+					},
+				})
+			} else {
+				res, err = scan.Dir(cmd.Context(), root, det, scan.Options{
+					Workers: f.workers,
+					Source: source.Options{
+						Excludes:    f.excludes,
+						MaxFileSize: size,
+						NoGitIgnore: f.noGitIgnore,
+						NoGit:       f.noGit,
+					},
+				})
+			}
+			var badRef *source.BadRefError
+			switch {
+			case errors.Is(err, source.ErrNotARepository):
+				return usageError{fmt.Errorf("--history needs a Git repository: %s is not in one", printable(root))}
+			case errors.As(err, &badRef):
+				return usageError{err}
+			case err != nil:
 				return err
 			}
 			printFindings(stdout, res.Findings)
@@ -109,9 +146,40 @@ summary and warnings go to standard error. Exit code 1 means findings.`,
 	fl.StringVarP(&f.config, "config", "c", "", "read settings from this `file` instead of PATH/.gitleakguard.yml")
 	fl.BoolVar(&f.noConfig, "no-config", false, "ignore .gitleakguard.yml: built-in rules, no allowlist")
 	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list findings an allowlist entry waved through, with the reason")
+	fl.BoolVar(&f.history, "history", false, "scan the lines each commit added, instead of the files on disk")
+	fl.StringArrayVar(&f.branches, "branch", nil, "with --history: scan from this branch, tag or commit (repeatable; default HEAD)")
+	fl.BoolVar(&f.allRefs, "all", false, "with --history: scan from every branch, tag and remote ref")
+	fl.StringVar(&f.since, "since", "", "with --history: only commits after this `date` (git date syntax, e.g. 2026-01-01 or \"2 weeks ago\")")
+	fl.IntVar(&f.maxCommits, "max-commits", 0, "with --history: only the most recent `n` commits")
 	fl.IntVar(&f.workers, "workers", 0, "files scanned in parallel (default: one per CPU)")
 	_ = fl.MarkHidden("workers")
 	return cmd
+}
+
+// checkHistoryFlags rejects history-only flags without --history, and
+// file-only flags with it.
+func checkHistoryFlags(cmd *cobra.Command, f scanFlags) error {
+	historyOnly := []string{"branch", "all", "since", "max-commits"}
+	filesOnly := []string{"no-git-ignore", "no-git"}
+	for _, name := range historyOnly {
+		if cmd.Flags().Changed(name) && !f.history {
+			return usageError{fmt.Errorf("--%s needs --history", name)}
+		}
+	}
+	for _, name := range filesOnly {
+		if cmd.Flags().Changed(name) && f.history {
+			return usageError{fmt.Errorf("--%s does not apply to --history (committed files are always scanned)", name)}
+		}
+	}
+	switch {
+	case f.allRefs && len(f.branches) > 0:
+		return usageError{errors.New("--all and --branch together")}
+	case f.maxCommits < 0:
+		return usageError{errors.New("--max-commits must be positive")}
+	case cmd.Flags().Changed("since") && strings.TrimSpace(f.since) == "":
+		return usageError{errors.New("--since is empty")}
+	}
+	return nil
 }
 
 // printFindings writes one line per finding: location, severity, rule,
@@ -122,8 +190,15 @@ func printFindings(w io.Writer, fs []models.Finding) {
 		if f.AllowedBy != "" {
 			allowed = "  allowed: " + printable(f.AllowedBy)
 		}
-		_, _ = fmt.Fprintf(w, "%s:%d:%d  %-8s  %-24s  %s%s\n", printable(f.Location.Path),
-			f.Location.StartLine, f.Location.StartColumn, f.Severity, f.RuleID, f.Masked, allowed)
+		commit := ""
+		if f.Commit != nil {
+			commit = fmt.Sprintf("  commit %.12s %s", f.Commit.SHA, f.Commit.Date.Format("2006-01-02"))
+			if f.Commits > 1 {
+				commit += fmt.Sprintf(" (+%d later)", f.Commits-1)
+			}
+		}
+		_, _ = fmt.Fprintf(w, "%s:%d:%d  %-8s  %-24s  %s%s%s\n", printable(f.Location.Path),
+			f.Location.StartLine, f.Location.StartColumn, f.Severity, f.RuleID, f.Masked, commit, allowed)
 	}
 }
 
@@ -177,8 +252,13 @@ func printSummary(w io.Writer, res scan.Result) {
 	if len(res.Allowed) > 0 {
 		allowed = fmt.Sprintf("; %d allowed by the config", len(res.Allowed))
 	}
-	_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s%s\n", found, plural(res.Stats.Files, "file"),
-		humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), res.Stats.IgnoreMode, allowed)
+	if res.Stats.IgnoreMode == source.IgnoreHistory {
+		_, _ = fmt.Fprintf(w, "%s in %s (%s, %s added), %s%s\n", found, plural(res.Stats.Commits, "commit"),
+			plural(res.Stats.Files, "file change"), humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), allowed)
+	} else {
+		_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s%s\n", found, plural(res.Stats.Files, "file"),
+			humanBytes(res.Stats.Bytes), res.Duration.Round(1e6), res.Stats.IgnoreMode, allowed)
+	}
 	if len(res.Stats.Skipped) > 0 {
 		var skipped []string
 		for _, reason := range []string{source.SkipIgnored, source.SkipExcluded, source.SkipBinary,

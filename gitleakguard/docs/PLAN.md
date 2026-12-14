@@ -67,7 +67,8 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 
 - Speed: to be measured at milestones 2 and 4 (files per second, commits per second) on this repository and a larger public one.
 - Pattern matching finds credentials with a recognisable shape or context. A password with no telling name around it is not findable by any scanner of this kind; the README will say so.
-- History scanning reads what git can reach from the given refs; secrets in unreachable objects (after a rebase, before garbage collection) are not scanned.
+- History scanning reads what git can reach from the given refs; secrets in unreachable objects (after a rebase, before garbage collection), stashes and commit messages are not scanned. UTF-16 files are binary to git, so their history is not scanned (the file scan decodes them).
+- Speed, measured at milestone 4 on this repository (33 commits, 497 file changes, 1.9 MiB added): `scan --history` 0.6 s, `scan` 0.2 s for 287 files. A larger public repository is benchmarked at milestone 7.
 
 ## v1.0 checklist
 
@@ -76,7 +77,7 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 - [x] Directory scanning with .gitignore, excludes, binary and size limits
 - [x] Built-in rules with positive and look-alike tests
 - [x] Custom rules and allowlists in `.gitleakguard.yml`
-- [ ] Git history scanning with de-duplication
+- [x] Git history scanning with de-duplication
 - [ ] Entropy, placeholder, keyword and inline-allow filtering
 - [ ] SARIF 2.1.0 validated against the schema; JSON report
 - [ ] GitHub Action and pre-commit hook; used in this repository's CI

@@ -41,7 +41,15 @@ The working-tree scan does not need git at all (below), so `scan PATH` works on 
 
 Skipped files are counted by reason in the report's stats, so "0 findings" can be told apart from "0 files read".
 
-**History (`internal/source/history.go`).** One streamed `git log -p -U0 --format=<NUL-separated fields> --reverse <refs>`: oldest first, zero lines of context, only added lines (`+`) are scanned, because a removed line was already scanned in the commit that added it. Line numbers come from the hunk headers. Merge commits are diffed against their first parent (`--first-parent` is an option). Binary diffs are skipped by git itself (`Binary files differ`).
+**History (`internal/source/history.go`).** One streamed `git log -p -U0 --cc -M --topo-order --reverse` through the hardened runner, with `--no-ext-diff --no-textconv --no-color --no-abbrev`, explicit `--src-prefix=a/ --dst-prefix=b/` (so a user's `diff.noprefix` or `diff.mnemonicPrefix` cannot change the paths) and a commit header line that starts with a control character (`\x1e`) and separates its fields with `\x1f`:
+
+- **Only added lines are scanned,** because a removed line was scanned in the commit that added it. With zero lines of context, every content line is an addition or a removal; line numbers in the new file come from the hunk headers, and consecutive added lines are scanned together (a private key spans several), each run at its real line number (`Detector.ScanAt`).
+- **Oldest first, parents before children** (`--topo-order --reverse`), so the first commit that adds a secret is the one reported.
+- **Merges: dense combined diff (`--cc`), not a diff against the first parent.** Against the first parent, every line merged in from a branch would be "added" again by the merge commit. In a combined diff, a line counts as added only if it is new relative to *every* parent (`++` with two parents), which is exactly what a conflict resolution introduced (an "evil merge"); lines that came from a branch were scanned at the branch's own commits. Measured with real repositories in the tests: a secret committed on a branch is reported at that branch commit once, and a secret typed into a conflict resolution is reported at the merge.
+- **Renames** (`-M`): a renamed file shows only its changed lines, so moving a file does not re-report its secrets.
+- **Parsing is a state machine** that knows whether it is in a file header or a hunk, so added lines that look like headers (`+++ b/x`, `@@ ...`, `diff --git ...`) are content, and quoted paths (`"b/sp ace\tq"`) are unquoted. Lines over `--max-file-size` mark the file change as too large but keep their first 4 KiB, so an enormous commit subject cannot hide a commit header and misattribute the next commit's lines.
+- **Refs:** `HEAD` by default, `--branch` (repeatable) or `--all`. Each ref is checked with `rev-parse --verify --end-of-options` first and passed after `--end-of-options`, so a value such as `--upload-pack=...` is an unknown branch, never an option. `--since` and `--max-commits` are passed as `--since=...` and `--max-count=...`.
+- `.gitignore` does not apply (committed files are in the repository whatever it says); `--exclude` and the size limit do. Binary changes are skipped as git reports them.
 
 ## Detection
 
@@ -79,7 +87,7 @@ Each filter is a separate function with its own table of cases, and every suppre
 ## Fingerprints and de-duplication
 
 - **Fingerprint** (stable ID for allowlists and SARIF `partialFingerprints`). For format rules (AWS, GitHub, Slack, private keys) it is `rule ID : path : first 16 hex characters of SHA-256(secret)`: it survives line moves and identifies the same secret across runs, and confirming a guess against it is infeasible because these secrets are long random strings. For generic rules the value may be a weak, human-chosen password, whose hash anyone could confirm by guessing (a public salt or truncation does not change that), so the fingerprint uses `rule ID : path : line number` instead. It is less stable, but a published report never helps confirm a password.
-- **De-duplication across commits:** a secret that stays in a file across 200 commits is one finding, reported at the commit that introduced it, with the count of commits it appears in. Keyed on (rule, path, secret hash) in memory only.
+- **De-duplication across commits:** only added lines are scanned, so a secret that stays in a file across 200 commits is seen once anyway. When the same secret is added to the same file again (deleted and restored, reverted, cherry-picked), it is still one finding, reported at the earliest commit, with `commits` counting every commit that added it. The key is (rule, path, SHA-256 of the secret); it is held in memory only (`Finding.Key`, never serialised). The same secret in another file is another finding: each copy needs removing.
 
 ## Output and exit codes
 
