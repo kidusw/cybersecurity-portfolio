@@ -51,6 +51,8 @@ Skipped files are counted by reason in the report's stats, so "0 findings" can b
 - **Refs:** `HEAD` by default, `--branch` (repeatable) or `--all`. Each ref is checked with `rev-parse --verify --end-of-options` first and passed after `--end-of-options`, so a value such as `--upload-pack=...` is an unknown branch, never an option. `--since` and `--max-commits` are passed as `--since=...` and `--max-count=...`.
 - `.gitignore` does not apply (committed files are in the repository whatever it says); `--exclude` and the size limit do. Binary changes are skipped as git reports them.
 
+**Staged changes (`--staged`).** The same parser over `git diff --cached -U0 -M` (same hardened flags): the index against `HEAD`, or against the empty tree before the first commit, which is exactly what the next commit will add. There are no commit headers, so findings carry no commit, and line numbers are those of the staged file. Unstaged edits are not scanned, because they are not what is being committed. This is what the pre-commit hook runs.
+
 ## Detection
 
 A rule is: ID (`aws-access-key-id`), description, severity, Go regex, which capture group is the secret, keywords, an optional minimum entropy, and tags.
@@ -147,4 +149,12 @@ Developed on Windows: paths are reported with forward slashes (as SARIF and git 
 | gopkg.in/yaml.v3 | Config file |
 | standard library | Everything else: regexp, filepath, os/exec, encoding/json |
 
-The SARIF schema used by tests is vendored under `testdata/`, with a JSON Schema validator as a test-only dependency (chosen at milestone 6).
+| github.com/google/jsonschema-go | Tests only: validates JSON reports against docs/report.schema.json and SARIF against the official schema (vendored in internal/report/testdata/). Not linked into the binary |
+
+## Distribution
+
+- **Release archives** for Linux, Windows and macOS (amd64, arm64) are built by GoReleaser and published with checksums by `.github/workflows/gitleakguard-release.yml` when a `gitleakguard/v*` tag is pushed, as for the other tools in this repository (OSS GoReleaser cannot read prefixed tags, so it builds in snapshot mode and `gh release create` publishes).
+- **GitHub Action** (`action.yml`, composite): builds from source at the pinned ref, so there is no separate binary to trust; scans once with `--sarif`, so the log shows readable findings and code scanning gets SARIF from the same run; uploads with `github/codeql-action/upload-sarif` except for pull requests from forks (their token cannot write security events); then fails the job on findings, after the upload, so alerts appear even when the job fails. Inputs reach the shell as environment variables, never interpolated into the script, so a path or argument cannot inject shell code; argument splitting runs with globbing off, so `--exclude *.env` reaches GitLeakGuard as written.
+- **SARIF locations from the repository root.** Code scanning reads URIs as repository paths, so when the scan root is inside a Git work tree, SARIF paths get the root's path in the repository as a prefix (`git rev-parse --show-prefix`): scanning `netrecon/` reports `netrecon/cmd/main.go`. Text and JSON keep paths relative to the scan root.
+- **Pre-commit hook** (`hooks/pre-commit`, POSIX sh, also under Git for Windows): `scan --staged`. It fails closed: a missing binary or a failed scan refuses the commit, because a check that silently stops running is worse than none. The repository root's `.pre-commit-hooks.yaml` offers it to the pre-commit framework as a `system` hook (the framework cannot build a Go module from a monorepo subfolder). CI runs the hook on Linux and Windows against a real repository: a staged secret is refused, a clean commit and an inline allow pass, a missing binary refuses.
+- **Docker image:** Alpine with git, not distroless like the other tools' images, because history and staged scans and git's file list need git. It runs as UID 65532 and sets `safe.directory=*` for that user only: a mounted repository belongs to the host's user, and the ownership check protects against repository config running programs, which GitLeakGuard disables on every git call anyway. The repository can be mounted read-only (git runs without optional locks). CI builds the image and checks that it runs as non-root and finds a deleted secret in history on a read-only mount.

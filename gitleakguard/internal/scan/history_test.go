@@ -334,3 +334,56 @@ func TestInlineAllowBelongsToTheCommittedLine(t *testing.T) {
 		t.Errorf("%+v", res.Allowed[0])
 	}
 }
+
+// TestStagedScansOnlyWhatTheNextCommitAdds covers --staged: before the
+// first commit, after it, unstaged edits ignored, staged line numbers.
+func TestStagedScansOnlyWhatTheNextCommitAdds(t *testing.T) {
+	r := newRepo(t)
+	staged := func() Result {
+		t.Helper()
+		return r.scan(source.HistoryOptions{Staged: true})
+	}
+	if res := staged(); len(res.Findings) != 0 || res.Stats.IgnoreMode != source.IgnoreStaged || len(res.Stats.Warnings) != 0 {
+		t.Fatalf("empty repository: %+v", res)
+	}
+	r.write("a.env", "KEY="+awsKey+"\n")
+	r.git("add", "a.env")
+	if f := only(t, staged(), "aws-access-key-id"); f.Commit != nil || f.Commits != 0 || f.Location.StartLine != 1 {
+		t.Errorf("before the first commit: %+v", f)
+	}
+	r.commit("first")
+	if res := staged(); len(res.Findings) != 0 {
+		t.Errorf("committed secrets are not staged changes: %+v", res.Findings)
+	}
+	// An unstaged edit is not scanned; once staged, it is, at the line it
+	// has in the staged file.
+	r.write("a.env", "KEY="+awsKey+"\nPORT=1\nTOKEN="+ghToken+"\n")
+	if res := staged(); len(res.Findings) != 0 {
+		t.Errorf("unstaged edit scanned: %+v", res.Findings)
+	}
+	r.git("add", "a.env")
+	res := staged()
+	if f := only(t, res, "github-pat"); f.Location.StartLine != 3 || f.Commit != nil {
+		t.Errorf("staged edit: %+v", f)
+	}
+	if len(res.Findings) != 1 || res.Stats.Commits != 0 || res.Stats.Files != 1 {
+		t.Errorf("only the new line is scanned: %+v %+v", res.Findings, res.Stats)
+	}
+	// The same secret twice in one staged file is one finding, without a
+	// commit count.
+	r.write("b.env", "A="+ghToken+"\nB="+ghToken+"\n")
+	r.git("add", "b.env")
+	for _, f := range staged().Findings {
+		if f.Location.Path == "b.env" && (f.Location.StartLine != 1 || f.Commits != 0) {
+			t.Errorf("b.env: %+v", f)
+		}
+	}
+}
+
+func TestStagedRejectsCommitSelection(t *testing.T) {
+	r := newRepo(t)
+	_, err := History(context.Background(), r.dir, detector(t), HistoryOptions{Source: source.HistoryOptions{Staged: true, MaxCommits: 1}})
+	if err == nil || !strings.Contains(err.Error(), "staged changes are not selected") {
+		t.Errorf("err = %v", err)
+	}
+}

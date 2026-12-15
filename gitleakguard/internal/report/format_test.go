@@ -84,7 +84,7 @@ func render(t *testing.T, rep models.Report, rs []*rules.Rule) map[string][]byte
 		if err := JSON(&js, rep); err != nil {
 			t.Fatal(err)
 		}
-		if err := SARIF(&sarif, rep, rs, allowed); err != nil {
+		if err := SARIF(&sarif, rep, rs, SARIFOptions{WithAllowed: allowed}); err != nil {
 			t.Fatal(err)
 		}
 		out[fmt.Sprintf("text allowed=%v", allowed)] = text.Bytes()
@@ -245,7 +245,7 @@ func TestSARIFResultsPointAtTheirRules(t *testing.T) {
 
 func TestSARIFRejectsAFindingForAnUnknownRule(t *testing.T) {
 	rep := models.Report{Findings: []models.Finding{{RuleID: "nope"}}}
-	if err := SARIF(&bytes.Buffer{}, rep, nil, false); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+	if err := SARIF(&bytes.Buffer{}, rep, nil, SARIFOptions{}); err == nil || !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -265,7 +265,7 @@ func TestSARIFNotificationsAndSuppressionKinds(t *testing.T) {
 		Summary: models.Summary{Warnings: []string{"git: something odd"}},
 	}
 	var buf bytes.Buffer
-	if err := SARIF(&buf, rep, rs, true); err != nil {
+	if err := SARIF(&buf, rep, rs, SARIFOptions{WithAllowed: true, URIPrefix: "svc/"}); err != nil {
 		t.Fatal(err)
 	}
 	var log sarifLog
@@ -281,7 +281,7 @@ func TestSARIFNotificationsAndSuppressionKinds(t *testing.T) {
 	if strings.Join(kinds, "|") != want {
 		t.Errorf("suppressions %v", kinds)
 	}
-	if run.Results[2].Level != "note" || run.Results[0].Locations[0].PhysicalLocation.ArtifactLocation.URI != "a%20b.env" {
+	if run.Results[2].Level != "note" || run.Results[0].Locations[0].PhysicalLocation.ArtifactLocation.URI != "svc/a%20b.env" {
 		t.Errorf("%+v", run.Results)
 	}
 	if n := run.Invocations[0].ToolExecutionNotifications; len(n) != 1 || n[0].Message.Text != "git: something odd" {

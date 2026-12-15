@@ -83,7 +83,7 @@ Each milestone ends with gofmt, go vet, golangci-lint and `go test -race` passin
 - [x] Entropy, placeholder, keyword and inline-allow filtering
 - [x] SARIF 2.1.0 validated against the schema; JSON report
 - [ ] GitHub Action and pre-commit hook; used in this repository's CI
-- [ ] GitHub Actions CI (Linux + Windows, `-race`)
+- [x] GitHub Actions CI (Linux + Windows, `-race`)
 - [ ] GoReleaser release, Docker image
 - [ ] README with Security-tab screenshot and benchmark
 

@@ -20,6 +20,9 @@ import (
 // scanned whatever .gitignore says, since they are in the repository.
 const IgnoreHistory = "history"
 
+// IgnoreStaged is Stats.IgnoreMode for a scan of staged changes.
+const IgnoreStaged = "staged"
+
 // commitMarker starts every commit header in the log stream. It begins with
 // a control character no diff line can start with (diff lines start with
 // '+', '-', ' ', '@', '\' or a header word).
@@ -33,6 +36,10 @@ type HistoryOptions struct {
 	MaxCommits  int      // the most recent N commits; 0 means all
 	Excludes    []string // gitignore-style globs on repository paths
 	MaxFileSize int64    // cap on the bytes one commit adds to one file
+	// Staged scans the changes staged for the next commit (the index
+	// against HEAD) instead of commits; Refs, All, Since and MaxCommits
+	// must be unset. Changes then have no Commit.
+	Staged bool
 }
 
 // Change is what one commit added to one file.
@@ -59,6 +66,9 @@ type Chunk struct {
 // scanned at the branch's own commits.
 func History(ctx context.Context, dir string, opts HistoryOptions, fn func(Change) error) (Stats, error) {
 	stats := Stats{IgnoreMode: IgnoreHistory}
+	if opts.Staged {
+		stats.IgnoreMode = IgnoreStaged
+	}
 	if opts.MaxFileSize <= 0 {
 		opts.MaxFileSize = DefaultMaxFileSize
 	}
@@ -87,7 +97,7 @@ func History(ctx context.Context, dir string, opts HistoryOptions, fn func(Chang
 	if err := cmd.Start(); err != nil {
 		return stats, err
 	}
-	p := &logParser{opts: opts, excludes: excludes, stats: &stats, fn: fn}
+	p := &logParser{opts: opts, excludes: excludes, stats: &stats, fn: fn, started: opts.Staged}
 	parseErr := p.parse(bufio.NewReaderSize(out, 64<<10))
 	if parseErr != nil {
 		_ = cmd.Process.Kill()
@@ -100,7 +110,7 @@ func History(ctx context.Context, dir string, opts HistoryOptions, fn func(Chang
 	case parseErr != nil:
 		return stats, parseErr
 	case waitErr != nil:
-		return stats, fmt.Errorf("git log: %s", firstLine(stderr.String(), waitErr.Error()))
+		return stats, fmt.Errorf("git %s: %s", args[0], firstLine(stderr.String(), waitErr.Error()))
 	}
 	for _, l := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
 		if l != "" {
@@ -134,6 +144,18 @@ func logArgs(ctx context.Context, dir string, opts HistoryOptions) ([]string, er
 	}
 	if opts.All && len(opts.Refs) > 0 {
 		return nil, errors.New("give refs or all refs, not both")
+	}
+	if opts.Staged {
+		if opts.All || len(opts.Refs) > 0 || opts.Since != "" || opts.MaxCommits > 0 {
+			return nil, errors.New("staged changes are not selected by refs, dates or counts")
+		}
+		// The index against HEAD, or against the empty tree before the
+		// first commit: exactly what the next commit will add.
+		return []string{
+			"diff", "--cached", "-U0", "-M",
+			"--no-color", "--no-ext-diff", "--no-textconv", "--no-abbrev",
+			"--src-prefix=a/", "--dst-prefix=b/", "--",
+		}, nil
 	}
 	refs := opts.Refs
 	if !opts.All {
@@ -184,6 +206,7 @@ type logParser struct {
 	fn       func(Change) error
 
 	commit  *models.Commit
+	started bool // a commit header was seen, or staged changes need none
 	seq     int
 	inHunk  bool
 	parents int // columns of +/-/space before a content line: 1, or n for a merge's combined diff
@@ -237,7 +260,7 @@ func (p *logParser) line(b []byte, long bool) error {
 		// A combined diff names the file once, on this line.
 		p.parents = 0 // set from the first hunk header
 		return nil
-	case p.commit == nil:
+	case !p.started:
 		return nil // nothing before the first commit header
 	case !p.inHunk:
 		return p.fileHeader(b)
@@ -259,6 +282,7 @@ func (p *logParser) header(s string) error {
 		return fmt.Errorf("git log: commit %s: bad date %q", f[0], f[3])
 	}
 	p.seq++
+	p.started = true
 	p.stats.Commits++
 	p.commit = &models.Commit{SHA: f[0], Author: f[1], Email: f[2], Date: date.UTC(), Message: f[4]}
 	return nil

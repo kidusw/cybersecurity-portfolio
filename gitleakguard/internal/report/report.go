@@ -28,8 +28,11 @@ type Meta struct {
 // New builds the report model of a scan.
 func New(res scan.Result, meta Meta) models.Report {
 	mode := "files"
-	if res.Stats.IgnoreMode == source.IgnoreHistory {
+	switch res.Stats.IgnoreMode {
+	case source.IgnoreHistory:
 		mode = "history"
+	case source.IgnoreStaged:
+		mode = "staged"
 	}
 	sum := models.Summary{
 		Findings:   len(res.Findings),
@@ -132,10 +135,14 @@ func Summary(w io.Writer, rep models.Report) {
 		extra += fmt.Sprintf("; %d filtered as not secrets", s.Filtered)
 	}
 	dur := fmt.Sprintf("%dms", s.DurationMS)
-	if rep.Mode == "history" {
+	switch rep.Mode {
+	case "staged":
+		_, _ = fmt.Fprintf(w, "%s in %s (%s added), %s%s\n", found, plural(s.Files, "staged file"),
+			humanBytes(s.Bytes), dur, extra)
+	case "history":
 		_, _ = fmt.Fprintf(w, "%s in %s (%s, %s added), %s%s\n", found, plural(s.Commits, "commit"),
 			plural(s.Files, "file change"), humanBytes(s.Bytes), dur, extra)
-	} else {
+	default:
 		_, _ = fmt.Fprintf(w, "%s in %s (%s), %s, ignore rules: %s%s\n", found, plural(s.Files, "file"),
 			humanBytes(s.Bytes), dur, s.IgnoreMode, extra)
 	}

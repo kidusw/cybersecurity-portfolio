@@ -84,3 +84,35 @@ func TestHistoryUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestStagedFlag(t *testing.T) {
+	dir, git := gitRepo(t)
+	token := "gh" + "p_" + strings.Repeat("Zq8", 12)
+	if err := os.WriteFile(filepath.Join(dir, "x.env"), []byte("ok=1\nTOKEN="+token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runCLI(t, "scan", "--staged", dir)
+	if code != 0 || out != "" || !strings.Contains(errOut, "0 findings in 0 staged files") {
+		t.Errorf("nothing staged: exit %d %q %q", code, out, errOut)
+	}
+	git("add", "x.env")
+	code, out, errOut = runCLI(t, "scan", "--staged", dir)
+	if code != exitFindings || !strings.HasPrefix(out, "x.env:2:7  critical  github-pat") || strings.Contains(out, "commit") ||
+		!strings.Contains(errOut, "1 finding (1 critical) in 1 staged file") {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
+	}
+	for _, tc := range []struct{ args, want string }{
+		{"--staged --history", "--history and --staged together"},
+		{"--staged --no-git", "--no-git does not apply to --staged"},
+		{"--staged --since 2026-01-01", "--since needs --history"},
+	} {
+		code, _, errOut := runCLI(t, append(append([]string{"scan"}, strings.Fields(tc.args)...), dir)...)
+		if code != exitUsage || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%s: exit %d %s", tc.args, code, errOut)
+		}
+	}
+	code, _, errOut = runCLI(t, "scan", "--staged", t.TempDir())
+	if code != exitUsage || !strings.Contains(errOut, "--staged needs a Git repository") {
+		t.Errorf("exit %d %s", code, errOut)
+	}
+}

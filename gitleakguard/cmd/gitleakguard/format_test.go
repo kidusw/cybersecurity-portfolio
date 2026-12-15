@@ -81,3 +81,40 @@ func TestFormatErrors(t *testing.T) {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
 }
+
+// TestSARIFPathsAreRepositoryRelative checks --sarif and the URI prefix:
+// scanning a folder of a repository gives SARIF locations from the
+// repository root (as GitHub reads them), and text paths from the folder.
+func TestSARIFPathsAreRepositoryRelative(t *testing.T) {
+	dir, git := gitRepo(t)
+	sub := filepath.Join(dir, "svc", "api")
+	if err := os.MkdirAll(sub, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	token := "gh" + "p_" + strings.Repeat("Zq8", 12)
+	if err := os.WriteFile(filepath.Join(sub, "a b.env"), []byte("TOKEN="+token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "-A")
+	sarifPath := filepath.Join(t.TempDir(), "r.sarif")
+	code, out, errOut := runCLI(t, "scan", "--sarif", sarifPath, sub)
+	if code != exitFindings || !strings.HasPrefix(out, "a b.env:1:7") {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	data, err := os.ReadFile(sarifPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"uri": "svc/api/a%20b.env"`) {
+		t.Errorf("SARIF URI not repository-relative:\n%s", data)
+	}
+	// Outside a repository (--no-git), paths stay relative to the root.
+	code, out, _ = runCLI(t, "scan", "--no-git", "-f", "sarif", sub)
+	if code != exitFindings || !strings.Contains(out, `"uri": "a%20b.env"`) {
+		t.Errorf("--no-git: %s", out)
+	}
+	code, _, errOut = runCLI(t, "scan", "--sarif", filepath.Join(dir, "missing", "x.sarif"), sub)
+	if code != exitScanError || !strings.Contains(errOut, "--sarif: ") || strings.Contains(errOut, "--output") {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+}

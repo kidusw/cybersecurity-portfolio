@@ -1,0 +1,142 @@
+# GitLeakGuard as a composite GitHub Action. It builds GitLeakGuard from this
+# folder at the ref you pin (so there is no separate download to trust),
+# scans, prints the findings (masked) to the log, uploads SARIF to GitHub code
+# scanning, and fails the job if anything was found.
+#
+#   permissions:
+#     contents: read
+#     security-events: write   # for the SARIF upload
+#   steps:
+#     - uses: actions/checkout@v7
+#       with:
+#         fetch-depth: 0       # only for history: true
+#     - uses: kidusw/cybersecurity-portfolio/gitleakguard@gitleakguard/v1.0.0
+#       with:
+#         path: .
+#
+# Inputs are passed to the shell as environment variables, never pasted into
+# the script, so a path or argument cannot inject shell code.
+name: GitLeakGuard
+description: Find exposed credentials in files or Git history; masked output, SARIF for code scanning.
+author: kidusw
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: Directory or file to scan, relative to the workspace.
+    default: "."
+  history:
+    description: "Scan every commit's added lines instead of the files on disk (needs actions/checkout with fetch-depth: 0)."
+    default: "false"
+  config:
+    description: Settings file; default .gitleakguard.yml in the scanned directory.
+    default: ""
+  args:
+    description: More scan flags, separated by spaces (for example --exclude 'testdata/**' --since 2026-01-01).
+    default: ""
+  upload-sarif:
+    description: Upload the results to GitHub code scanning (needs security-events write; skipped for pull requests from forks).
+    default: "true"
+  category:
+    description: Code-scanning category, to keep several scans of one repository apart.
+    default: gitleakguard
+  fail-on-findings:
+    description: Fail the job when credentials are found.
+    default: "true"
+
+outputs:
+  findings:
+    description: Number of findings (allowed and filtered matches not counted).
+    value: ${{ steps.scan.outputs.findings }}
+  sarif-file:
+    description: Path of the SARIF log.
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache-dependency-path: ${{ github.action_path }}/go.sum
+
+    - name: Build GitLeakGuard
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        version="${ACTION_REF#gitleakguard/}"
+        [ -n "$version" ] || version=dev
+        exe=""
+        [ "$RUNNER_OS" = Windows ] && exe=.exe
+        bin="$RUNNER_TEMP/gitleakguard-bin/gitleakguard$exe"
+        CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$bin" ./cmd/gitleakguard
+        echo "GITLEAKGUARD_BIN=$bin" >> "$GITHUB_ENV"
+        "$bin" --version
+
+    - name: Scan
+      id: scan
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_HISTORY: ${{ inputs.history }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: |
+        set -f # no globbing when INPUT_ARGS is split into words
+        sarif="$RUNNER_TEMP/gitleakguard.sarif"
+        out="$RUNNER_TEMP/gitleakguard.txt"
+        flags=(scan --sarif "$sarif")
+        [ "$INPUT_HISTORY" = true ] && flags+=(--history)
+        [ -n "$INPUT_CONFIG" ] && flags+=(--config "$INPUT_CONFIG")
+        # shellcheck disable=SC2206 # word splitting is the point
+        [ -n "$INPUT_ARGS" ] && flags+=($INPUT_ARGS)
+        flags+=(-- "$INPUT_PATH")
+        set +e
+        "$GITLEAKGUARD_BIN" "${flags[@]}" | tee "$out"
+        code=${PIPESTATUS[0]}
+        set -e
+        findings=$(grep -c . "$out" || true)
+        {
+          echo "exit-code=$code"
+          echo "findings=$findings"
+          echo "sarif-file=$sarif"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "### GitLeakGuard"
+          if [ "$code" -eq 0 ]; then
+            echo "No credentials found in \`$INPUT_PATH\`."
+          elif [ "$code" -eq 1 ]; then
+            echo "**$findings credential(s) found** in \`$INPUT_PATH\` (secrets masked):"
+            echo '```'
+            head -n 50 "$out"
+            echo '```'
+          else
+            echo "The scan failed (exit $code); see the log."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        # Usage and scan errors (2, 3) fail here; findings (1) after the upload.
+        if [ "$code" -ge 2 ]; then exit "$code"; fi
+
+    - name: Upload SARIF to code scanning
+      if: >-
+        inputs.upload-sarif == 'true' && steps.scan.outputs.exit-code != '' &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: ${{ inputs.category }}
+
+    - name: Fail on findings
+      if: inputs.fail-on-findings == 'true' && steps.scan.outputs.exit-code == '1'
+      shell: bash
+      env:
+        FINDINGS: ${{ steps.scan.outputs.findings }}
+      run: |
+        echo "::error title=GitLeakGuard::$FINDINGS credential(s) found; see the scan step and the Security tab."
+        exit 1

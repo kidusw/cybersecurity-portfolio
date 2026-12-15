@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -119,11 +120,21 @@ type sarifSuppression struct {
 	Justification string `json:"justification"`
 }
 
+// SARIFOptions control a SARIF log.
+type SARIFOptions struct {
+	// WithAllowed includes allowed and filtered matches, as suppressed
+	// results.
+	WithAllowed bool
+	// URIPrefix is put before every path: the scan root's path in its
+	// repository (dir/ for a scan of dir inside a work tree), so locations
+	// are relative to the repository root, as code-scanning services read
+	// them.
+	URIPrefix string
+}
+
 // SARIF writes the report as a SARIF 2.1.0 log with one run. ruleSet is
-// the rules that ran, listed in tool.driver.rules in that order. Allowed
-// and filtered matches are included, as suppressed results, only if
-// withAllowed.
-func SARIF(w io.Writer, rep models.Report, ruleSet []*rules.Rule, withAllowed bool) error {
+// the rules that ran, listed in tool.driver.rules in that order.
+func SARIF(w io.Writer, rep models.Report, ruleSet []*rules.Rule, opts SARIFOptions) error {
 	builtin := map[string]bool{}
 	for _, r := range rules.Builtin() {
 		builtin[r.ID] = true
@@ -136,7 +147,7 @@ func SARIF(w io.Writer, rep models.Report, ruleSet []*rules.Rule, withAllowed bo
 	}
 	results := make([]sarifResult, 0, len(rep.Findings))
 	fs := rep.Findings
-	if withAllowed {
+	if opts.WithAllowed {
 		fs = append(slices.Clone(fs), rep.Allowed...)
 	}
 	for _, f := range fs {
@@ -144,6 +155,7 @@ func SARIF(w io.Writer, rep models.Report, ruleSet []*rules.Rule, withAllowed bo
 		if !ok {
 			return fmt.Errorf("finding for rule %q, which is not in the rule set", f.RuleID)
 		}
+		f.Location.Path = path.Join(opts.URIPrefix, f.Location.Path)
 		results = append(results, sarifResultOf(f, i))
 	}
 	inv := sarifInvocation{ExecutionSuccessful: true}

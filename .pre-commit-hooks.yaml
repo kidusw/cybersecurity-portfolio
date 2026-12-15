@@ -1,0 +1,13 @@
+# Hooks this repository provides to the pre-commit framework (pre-commit.com).
+# GitLeakGuard lives in a subfolder of a monorepo, so pre-commit cannot build
+# it; install the gitleakguard binary (a release archive, or
+#   go install github.com/kidusw/cybersecurity-portfolio/gitleakguard/cmd/gitleakguard@latest)
+# and the hook runs it from PATH.
+- id: gitleakguard
+  name: GitLeakGuard (staged changes)
+  description: Refuse a commit whose staged changes add a credential.
+  entry: gitleakguard scan --staged --quiet
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]

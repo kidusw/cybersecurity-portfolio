@@ -98,17 +98,23 @@ func History(ctx context.Context, dir string, det *detect.Detector, opts History
 		if f.AllowedBy != "" || f.FilteredBy != "" {
 			key = "allowed\x00" + key
 		}
+		sha := ""
+		if f.Commit != nil {
+			sha = f.Commit.SHA
+		}
 		i, seen := first[key]
 		if !seen {
-			f.Commits = 1
+			if f.Commit != nil {
+				f.Commits = 1
+			}
 			first[key] = len(kept)
-			counted[key] = f.Commit.SHA
+			counted[key] = sha
 			kept = append(kept, f)
 			continue
 		}
-		if counted[key] != f.Commit.SHA {
+		if f.Commit != nil && counted[key] != sha {
 			kept[i].Commits++
-			counted[key] = f.Commit.SHA
+			counted[key] = sha
 		}
 	}
 	for _, f := range kept {

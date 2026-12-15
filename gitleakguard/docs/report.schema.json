@@ -17,7 +17,7 @@
         "version": {"type": "string", "minLength": 1}
       }
     },
-    "mode": {"enum": ["files", "history"], "description": "files: the files on disk; history: the lines each commit added."},
+    "mode": {"enum": ["files", "history", "staged"], "description": "files: the files on disk; history: the lines each commit added; staged: the lines staged for the next commit."},
     "root": {"type": "string", "description": "The path scanned, as given."},
     "config": {"type": "string", "description": "The settings file used; absent when none was."},
     "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "Credentials that count, most severe first."},

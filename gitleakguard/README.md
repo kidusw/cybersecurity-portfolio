@@ -2,7 +2,13 @@
 
 Secret scanner, written in Go. GitLeakGuard finds exposed credentials (API keys, tokens, private keys, passwords in connection strings) in files and in Git history, masks them in every output, and fails CI with SARIF results that GitHub code scanning shows in the Security tab.
 
-> **Status: in development (milestone 6: JSON and SARIF output).** The GitHub Action and releases are the next milestone. The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+> **Status: in development (milestone 7: GitHub Action, pre-commit hook, releases).** The plan is in [docs/PLAN.md](docs/PLAN.md) and the design in [docs/design.md](docs/design.md).
+
+## Install
+
+- **Release archive** (Linux, Windows, macOS; amd64 and arm64) from the [releases page](https://github.com/kidusw/cybersecurity-portfolio/releases?q=gitleakguard): unpack `gitleakguard` onto your PATH, after checking the archive against `checksums.txt`.
+- **With Go 1.27+:** `go install github.com/kidusw/cybersecurity-portfolio/gitleakguard/cmd/gitleakguard@latest`
+- **Docker:** `docker build -t gitleakguard .` in this folder, then `docker run --rm -v "$PWD:/repo:ro" gitleakguard scan /repo`. The image is Alpine with git (history scans need it), running as a non-root user.
 
 ## Usage
 
@@ -11,6 +17,7 @@ gitleakguard scan                       # the current directory
 gitleakguard scan .\service --exclude 'testdata/**'
 gitleakguard scan --history            # every commit reachable from HEAD
 gitleakguard scan --history --all --since 2026-01-01
+gitleakguard scan --staged              # what the next commit would add
 gitleakguard scan -f sarif -o results.sarif   # for GitHub code scanning
 gitleakguard scan -f json | jq '.findings[].location'
 gitleakguard rules                      # list the detection rules
@@ -39,7 +46,41 @@ Matches that are not secrets are filtered out and counted: placeholders (`change
 const fixture = "..." // gitleakguard:allow revoked token used by the parser tests
 ```
 
+`--staged` scans only the lines staged for the next commit, which is what a pre-commit hook needs: it stops a secret before it enters the history at all.
+
 Settings live in `.gitleakguard.yml` in the scanned directory (or `--config FILE`): custom rules, disabled or re-graded built-in rules, and allowlist entries by path, rule, secret pattern or fingerprint, each with a required reason. The file is validated strictly; see [docs/config.md](docs/config.md).
+
+## In CI: the GitHub Action
+
+```yaml
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@v7
+      - uses: kidusw/cybersecurity-portfolio/gitleakguard@gitleakguard/v1.0.0
+        with:
+          path: .              # history: true scans every commit (checkout with fetch-depth: 0)
+```
+
+The action builds GitLeakGuard from source at the pinned tag, prints the findings (masked) to the log and the job summary, uploads SARIF to GitHub code scanning (alerts in the Security tab, tracked across runs by fingerprint; skipped for pull requests from forks, which cannot write security events), and fails the job if anything was found. Inputs: `path`, `history`, `config`, `args` (more scan flags), `upload-sarif`, `category`, `fail-on-findings`; outputs: `findings`, `sarif-file`. When a folder of the repository is scanned, SARIF locations are still relative to the repository root, as code scanning needs.
+
+## Before commit: the pre-commit hook
+
+[hooks/pre-commit](hooks/pre-commit) runs `gitleakguard scan --staged` and refuses the commit if the staged changes add a credential. Copy it to `.git/hooks/pre-commit` (or point `core.hooksPath` at a folder holding it). It fails closed: if gitleakguard is missing or the scan fails, the commit is refused too. With the [pre-commit](https://pre-commit.com) framework, the repository root provides a hook (`language: system`, so the binary must be on PATH):
+
+```yaml
+repos:
+  - repo: https://github.com/kidusw/cybersecurity-portfolio
+    rev: gitleakguard/v1.0.0
+    hooks:
+      - id: gitleakguard
+```
+
+`git commit --no-verify` skips the hook, for the rare case where a finding is known not to be a secret and has no allow comment yet.
 
 ## Principles
 

@@ -1,0 +1,54 @@
+# GoReleaser config for GitLeakGuard (OSS GoReleaser v2), as for NetRecon.
+#
+# The monorepo uses prefixed tags (gitleakguard/v1.0.0), which need
+# GoReleaser Pro's monorepo support; so GoReleaser only builds here, in
+# snapshot mode with the version passed in VERSION, and the release workflow
+# (.github/workflows/gitleakguard-release.yml) publishes dist/ to the GitHub
+# release for the tag with the gh CLI.
+#
+#   VERSION=1.0.0 GORELEASER_CURRENT_TAG=v1.0.0 goreleaser release --snapshot --clean   # from gitleakguard/
+version: 2
+
+project_name: gitleakguard
+
+builds:
+  - id: gitleakguard
+    main: ./cmd/gitleakguard
+    binary: gitleakguard
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: gitleakguard
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+      - docs/config.md
+      - docs/rules.md
+      - docs/report.schema.json
+      - hooks/pre-commit
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  # VERSION is set by the release workflow from the tag (gitleakguard/v1.2.3 -> 1.2.3).
+  version_template: '{{ if index .Env "VERSION" }}{{ .Env.VERSION }}{{ else }}0.0.0-dev+{{ .ShortCommit }}{{ end }}'
+
+release:
+  disable: true
+
+changelog:
+  disable: true

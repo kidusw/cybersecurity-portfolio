@@ -1,0 +1,42 @@
+#!/bin/sh
+# GitLeakGuard pre-commit hook: refuses a commit whose staged changes add a
+# credential. Install it in a repository with
+#
+#   cp hooks/pre-commit .git/hooks/pre-commit        (or: git config core.hooksPath ...)
+#
+# and put gitleakguard on PATH (or set GITLEAKGUARD to its path). Settings
+# and allowlists come from .gitleakguard.yml at the top of the work tree; a
+# line with gitleakguard:allow is never reported. To commit anyway, after
+# checking that the finding is not a secret: git commit --no-verify
+#
+# The hook fails closed: if gitleakguard is missing or the scan itself fails,
+# the commit is refused, because a check that silently stops running is
+# worse than none.
+
+set -u
+
+glg=${GITLEAKGUARD:-gitleakguard}
+if ! command -v "$glg" >/dev/null 2>&1; then
+	echo "gitleakguard pre-commit: '$glg' not found; install it or set GITLEAKGUARD." >&2
+	echo "Commit refused. To skip the check once: git commit --no-verify" >&2
+	exit 1
+fi
+
+top=$(git rev-parse --show-toplevel) || exit 1
+"$glg" scan --staged --quiet -- "$top"
+status=$?
+case $status in
+0) exit 0 ;;
+1)
+	echo "" >&2
+	echo "gitleakguard: the staged changes add the credentials above. Commit refused." >&2
+	echo "Remove them from the staged files (git restore --staged / edit, then git add)," >&2
+	echo "and rotate any that were real. Not a secret? Add gitleakguard:allow and a reason" >&2
+	echo "to the line, or an allowlist entry to .gitleakguard.yml." >&2
+	exit 1
+	;;
+*)
+	echo "gitleakguard pre-commit: the scan failed (exit $status). Commit refused." >&2
+	exit 1
+	;;
+esac

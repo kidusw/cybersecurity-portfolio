@@ -78,3 +78,60 @@ jobs:
       - name: Fuzz the masking function (short)
         if: matrix.os == 'ubuntu-latest'
         run: go test ./internal/mask -run '^$' -fuzz FuzzSecret -fuzztime 20s
+
+  hook:
+    name: Pre-commit hook (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gitleakguard/go.mod
+          cache-dependency-path: gitleakguard/go.sum
+
+      - name: Refuses a staged secret, allows a clean commit and an inline allow
+        run: |
+          go build -o "$RUNNER_TEMP/bin/gitleakguard" ./cmd/gitleakguard
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          repo="$RUNNER_TEMP/hook-repo"
+          git init -q "$repo"
+          cp hooks/pre-commit "$repo/.git/hooks/pre-commit"
+          cd "$repo"
+          g() { git -c user.name=ci -c user.email=ci@example.test -c core.autocrlf=false "$@"; }
+          token="gh""p_$(printf 'Zq8%.0s' $(seq 12))"   # built from parts: no literal secret here
+          echo "a=1" > ok.txt && g add ok.txt && g commit -qm clean
+          printf 'TOKEN=%s\n' "$token" > s.env && g add s.env
+          if g commit -qm leak; then echo "the hook let a secret through"; exit 1; fi
+          printf 'TOKEN=%s # gitleakguard:allow ci fixture\n' "$token" > s.env && g add s.env && g commit -qm allowed
+          test "$(git rev-list --count HEAD)" -eq 2
+          if GITLEAKGUARD=no-such-gitleakguard g commit -qm x --allow-empty; then echo "the hook did not fail closed"; exit 1; fi
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build -t gitleakguard:ci --build-arg VERSION=ci .
+
+      - name: Smoke test (non-root, git works on a read-only mounted repository)
+        run: |
+          test "$(docker inspect gitleakguard:ci --format '{{.Config.User}}')" = "nonroot:nonroot"
+          docker run --rm gitleakguard:ci --version
+          repo="$RUNNER_TEMP/repo"
+          git init -q "$repo"
+          printf 'TOKEN=%s\n' "gh""p_$(printf 'Zq8%.0s' $(seq 12))" > "$repo/s.env"
+          git -C "$repo" -c user.name=ci -c user.email=ci@example.test add s.env
+          git -C "$repo" -c user.name=ci -c user.email=ci@example.test commit -qm leak
+          rm "$repo/s.env"
+          # The file is gone, so only history finds it: exit 0, then 1.
+          docker run --rm -v "$repo:/repo:ro" gitleakguard:ci scan /repo
+          set +e
+          docker run --rm -v "$repo:/repo:ro" gitleakguard:ci scan --history /repo
+          test $? -eq 1

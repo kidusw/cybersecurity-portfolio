@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/config"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/detect"
+	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/gitcmd"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/report"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/rules"
 	"github.com/kidusw/cybersecurity-portfolio/gitleakguard/internal/scan"
@@ -33,12 +35,14 @@ type scanFlags struct {
 	reportAllowed bool
 	noFilters     bool
 	history       bool
+	staged        bool
 	branches      []string
 	allRefs       bool
 	since         string
 	maxCommits    int
 	format        string
 	output        string
+	sarif         string
 }
 
 func newScanCmd(stdout, stderr io.Writer) *cobra.Command {
@@ -68,6 +72,10 @@ the same file by several commits is reported once, at the commit that first
 added it. A secret that was added and later deleted is still reported: it
 is in the repository's history until the history is rewritten.
 
+With --staged, only the lines staged for the next commit are scanned (the
+index against HEAD): run from a pre-commit hook, it stops a secret before it
+enters the history at all. Line numbers are those of the staged file.
+
 Findings go to standard output (or --output), one per line, with the
 secret masked; the summary and warnings go to standard error. --format json
 writes a JSON report (docs/report.schema.json) and --format sarif a SARIF
@@ -79,6 +87,7 @@ the same in every format: 1 means findings.`,
   gitleakguard scan config/prod.env
   gitleakguard scan --history
   gitleakguard scan --history --all --since 2026-01-01
+  gitleakguard scan --staged
   gitleakguard scan --format sarif --output gitleakguard.sarif`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 1 {
@@ -110,7 +119,7 @@ the same in every format: 1 means findings.`,
 				det = det.WithoutFilters()
 			}
 			var res scan.Result
-			if f.history {
+			if f.history || f.staged {
 				res, err = scan.History(cmd.Context(), root, det, scan.HistoryOptions{
 					Workers: f.workers,
 					Source: source.HistoryOptions{
@@ -120,6 +129,7 @@ the same in every format: 1 means findings.`,
 						MaxCommits:  f.maxCommits,
 						Excludes:    f.excludes,
 						MaxFileSize: size,
+						Staged:      f.staged,
 					},
 				})
 			} else {
@@ -136,15 +146,27 @@ the same in every format: 1 means findings.`,
 			var badRef *source.BadRefError
 			switch {
 			case errors.Is(err, source.ErrNotARepository):
-				return usageError{fmt.Errorf("--history needs a Git repository: %s is not in one", printable(root))}
+				return usageError{fmt.Errorf("--%s needs a Git repository: %s is not in one", gitMode(f), printable(root))}
 			case errors.As(err, &badRef):
 				return usageError{err}
 			case err != nil:
 				return err
 			}
 			rep := report.New(res, report.Meta{Version: version, Config: cfg.Path})
-			if err := writeReport(stdout, f, rep, cfg.Rules); err != nil {
-				return err
+			sarifOpts := report.SARIFOptions{WithAllowed: f.reportAllowed}
+			if f.format == "sarif" || f.sarif != "" {
+				sarifOpts.URIPrefix = repoPrefix(cmd.Context(), root, f)
+			}
+			if err := writeReport(stdout, f.output, f.format, rep, cfg.Rules, sarifOpts); err != nil {
+				if f.output != "" {
+					return fmt.Errorf("--output: %w", err)
+				}
+				return fmt.Errorf("writing the report: %w", err)
+			}
+			if f.sarif != "" {
+				if err := writeReport(nil, f.sarif, "sarif", rep, cfg.Rules, sarifOpts); err != nil {
+					return fmt.Errorf("--sarif: %w", err)
+				}
 			}
 			if !f.quiet {
 				if cfg.Path != "" {
@@ -166,11 +188,13 @@ the same in every format: 1 means findings.`,
 	fl.BoolVarP(&f.quiet, "quiet", "q", false, "print findings only, no summary")
 	fl.StringVarP(&f.format, "format", "f", "text", "output `format`: text, json or sarif")
 	fl.StringVarP(&f.output, "output", "o", "", "write findings to this `file` instead of standard output")
+	fl.StringVar(&f.sarif, "sarif", "", "also write a SARIF log to this `file` (for CI: readable findings and SARIF from one scan)")
 	fl.StringVarP(&f.config, "config", "c", "", "read settings from this `file` instead of PATH/.gitleakguard.yml")
 	fl.BoolVar(&f.noConfig, "no-config", false, "ignore .gitleakguard.yml: built-in rules, no allowlist")
 	fl.BoolVar(&f.reportAllowed, "report-allowed", false, "also list allowed and filtered matches, with the reason")
 	fl.BoolVar(&f.noFilters, "no-filters", false, "report matches the false-positive filters would drop (placeholders, low entropy, names)")
 	fl.BoolVar(&f.history, "history", false, "scan the lines each commit added, instead of the files on disk")
+	fl.BoolVar(&f.staged, "staged", false, "scan only the lines staged for the next commit (for a pre-commit hook)")
 	fl.StringArrayVar(&f.branches, "branch", nil, "with --history: scan from this branch, tag or commit (repeatable; default HEAD)")
 	fl.BoolVar(&f.allRefs, "all", false, "with --history: scan from every branch, tag and remote ref")
 	fl.StringVar(&f.since, "since", "", "with --history: only commits after this `date` (git date syntax, e.g. 2026-01-01 or \"2 weeks ago\")")
@@ -180,19 +204,48 @@ the same in every format: 1 means findings.`,
 	return cmd
 }
 
+// repoPrefix is the scan root's path inside its Git work tree ("svc/" for
+// a scan of svc), so SARIF locations are relative to the repository root;
+// "" outside a work tree, with --no-git, or if git is unavailable.
+func repoPrefix(ctx context.Context, root string, f scanFlags) string {
+	if f.noGit {
+		return ""
+	}
+	dir := root
+	if info, err := os.Stat(root); err == nil && !info.IsDir() {
+		dir = filepath.Dir(root)
+	}
+	out, err := gitcmd.Output(ctx, dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// gitMode names the git-based scan mode in use, for messages.
+func gitMode(f scanFlags) string {
+	if f.staged {
+		return "staged"
+	}
+	return "history"
+}
+
 // checkHistoryFlags rejects history-only flags without --history, and
 // file-only flags with it.
 func checkHistoryFlags(cmd *cobra.Command, f scanFlags) error {
 	historyOnly := []string{"branch", "all", "since", "max-commits"}
 	filesOnly := []string{"no-git-ignore", "no-git"}
+	if f.history && f.staged {
+		return usageError{errors.New("--history and --staged together")}
+	}
 	for _, name := range historyOnly {
 		if cmd.Flags().Changed(name) && !f.history {
 			return usageError{fmt.Errorf("--%s needs --history", name)}
 		}
 	}
 	for _, name := range filesOnly {
-		if cmd.Flags().Changed(name) && f.history {
-			return usageError{fmt.Errorf("--%s does not apply to --history (committed files are always scanned)", name)}
+		if cmd.Flags().Changed(name) && (f.history || f.staged) {
+			return usageError{fmt.Errorf("--%s does not apply to --%s (git decides which files are in it)", name, gitMode(f))}
 		}
 	}
 	switch {
@@ -206,32 +259,30 @@ func checkHistoryFlags(cmd *cobra.Command, f scanFlags) error {
 	return nil
 }
 
-// writeReport writes the findings in the chosen format, to --output or w.
-func writeReport(w io.Writer, f scanFlags, rep models.Report, ruleSet []*rules.Rule) (err error) {
-	if f.output != "" {
-		file, openErr := os.OpenFile(f.output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the user names the output file
+// writeReport writes the findings in format to the file named by output,
+// or to w if output is empty.
+func writeReport(w io.Writer, output, format string, rep models.Report, ruleSet []*rules.Rule,
+	sarifOpts report.SARIFOptions,
+) (err error) {
+	if output != "" {
+		file, openErr := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the user names the output file
 		if openErr != nil {
-			return fmt.Errorf("--output: %w", openErr)
+			return openErr
 		}
 		defer func() {
-			if cerr := file.Close(); err == nil && cerr != nil {
-				err = fmt.Errorf("--output: %w", cerr)
+			if cerr := file.Close(); err == nil {
+				err = cerr
 			}
 		}()
 		w = file
 	}
-	switch f.format {
+	switch format {
 	case "json":
-		err = report.JSON(w, rep)
+		return report.JSON(w, rep)
 	case "sarif":
-		err = report.SARIF(w, rep, ruleSet, f.reportAllowed)
-	default:
-		err = report.Text(w, rep, f.reportAllowed)
+		return report.SARIF(w, rep, ruleSet, sarifOpts)
 	}
-	if err != nil {
-		return fmt.Errorf("writing the report: %w", err)
-	}
-	return nil
+	return report.Text(w, rep, sarifOpts.WithAllowed)
 }
 
 // loadConfig finds and loads the settings for a scan of root. Config errors
