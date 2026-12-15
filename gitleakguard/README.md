@@ -70,7 +70,7 @@ The action builds GitLeakGuard from source at the pinned tag, prints the finding
 
 ## Before commit: the pre-commit hook
 
-[hooks/pre-commit](hooks/pre-commit) runs `gitleakguard scan --staged` and refuses the commit if the staged changes add a credential. Copy it to `.git/hooks/pre-commit` (or point `core.hooksPath` at a folder holding it). It fails closed: if gitleakguard is missing or the scan fails, the commit is refused too. With the [pre-commit](https://pre-commit.com) framework, the repository root provides a hook (`language: system`, so the binary must be on PATH):
+[hooks/pre-commit](hooks/pre-commit) runs `gitleakguard scan --staged` and refuses the commit if the staged changes add a credential. Copy it to `.git/hooks/pre-commit` (or point `core.hooksPath` at a folder holding it); on Linux and macOS it must be executable (`chmod +x .git/hooks/pre-commit`), or git skips it with only a hint. It fails closed: if gitleakguard is missing or the scan fails, the commit is refused too. With the [pre-commit](https://pre-commit.com) framework, the repository root provides a hook (`language: system`, so the binary must be on PATH):
 
 ```yaml
 repos:

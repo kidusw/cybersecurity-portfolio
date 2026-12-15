@@ -2,7 +2,10 @@
 # GitLeakGuard pre-commit hook: refuses a commit whose staged changes add a
 # credential. Install it in a repository with
 #
-#   cp hooks/pre-commit .git/hooks/pre-commit        (or: git config core.hooksPath ...)
+#   cp hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+#
+# (or point core.hooksPath at a folder holding it). Git skips a hook that is
+# not executable, with only a hint, so check the mode after copying.
 #
 # and put gitleakguard on PATH (or set GITLEAKGUARD to its path). Settings
 # and allowlists come from .gitleakguard.yml at the top of the work tree; a
